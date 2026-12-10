@@ -657,6 +657,32 @@ $('f-image-clear').onclick = () => {
   renderPreview();
   scheduleSave();
 };
+$('f-refresh-icon').onclick = async () => {
+  const target = $('f-target').value.trim();
+  if (!target || /^[a-z][a-z0-9+.-]*:\/\//i.test(target)) {
+    $('f-error').textContent = '파일이나 프로그램 경로일 때만 아이콘을 가져올 수 있습니다';
+    return;
+  }
+  try {
+    const info = await api.describeFile(target);
+    if (!info.image) {
+      $('f-error').textContent = '이 파일에서는 아이콘을 읽지 못했습니다';
+      return;
+    }
+    const k = ensureKey();
+    k.image = info.image;
+    k.icon = '';
+    $('f-icon').value = '';
+    $('f-image-clear').hidden = false;
+    $('f-error').textContent = '';
+    renderGrid();
+    renderPreview();
+    scheduleSave();
+  } catch (e) {
+    $('f-error').textContent = cleanErr(e);
+  }
+};
+
 $('f-browse').onclick = async () => {
   try {
     const info = await api.pickTarget();

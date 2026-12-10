@@ -15,26 +15,12 @@ export interface FileKeyInfo {
 }
 
 const KEY_IMAGE_SIZE = 144;
-/** App icon size inside the key image; the rest stays transparent (key color + title show through). */
-const ICON_SIZE = 88;
-const ICON_TOP = 16;
-
 /**
- * Places the icon in the upper part of a transparent 144x144 canvas, leaving room for the title
- * underneath, the way hardware deck keys show app icons.
+ * The app icon fills the whole key; the title is drawn over its lower edge (with a shadow),
+ * the same way as any picture set on a key.
  */
 function iconToKeyImage(icon: Electron.NativeImage): string {
-  const src = icon.resize({ width: ICON_SIZE, height: ICON_SIZE, quality: 'best' });
-  const { width: w, height: h } = src.getSize();
-  const srcBuf = src.toBitmap(); // BGRA on every platform
-  const out = Buffer.alloc(KEY_IMAGE_SIZE * KEY_IMAGE_SIZE * 4);
-  const left = Math.round((KEY_IMAGE_SIZE - w) / 2);
-  for (let y = 0; y < h; y++) {
-    const ty = ICON_TOP + y;
-    if (ty >= KEY_IMAGE_SIZE) break;
-    srcBuf.copy(out, (ty * KEY_IMAGE_SIZE + left) * 4, y * w * 4, (y + 1) * w * 4);
-  }
-  return nativeImage.createFromBitmap(out, { width: KEY_IMAGE_SIZE, height: KEY_IMAGE_SIZE }).toDataURL();
+  return icon.resize({ width: KEY_IMAGE_SIZE, height: KEY_IMAGE_SIZE, quality: 'best' }).toDataURL();
 }
 
 function cleanTitle(p: string): string {
