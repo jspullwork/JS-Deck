@@ -142,5 +142,7 @@ label.check { margin-top: 6px; }
 .key .title.pos-top { order: -1; }
 .key.pos-middle-img .title.over-image { bottom: auto; top: 50%; transform: translateY(-50%); }
 .key.pos-top-img .title.over-image { bottom: auto; top: 4px; }
+.key .live-bar { position: absolute; left: 10%; right: 10%; bottom: 5%; height: 4%; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+.key .live-bar > div { height: 100%; background: rgba(255,255,255,.8); }
 .key .long-badge { position: absolute; bottom: 3px; right: 6px; font-size: 10px; opacity: .6; }
 .steps:empty::after { content: '아직 단계가 없습니다'; color: var(--muted); font-size: 12px; }

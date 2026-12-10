@@ -56,6 +56,7 @@ Phone                                   PC
 | `pairFailed` | `reason`: `badCode` \| `expired` \| `tooManyAttempts` |
 | `layout` | `pageId`, `pageName`, `rows`, `cols`, `canGoBack`, `pageIndex?`, `pageCount?`, `keys: WireKey[]` (폴더 안에서는 `pageIndex` 없음) |
 | `keyResult` | `pageId`, `index`, `ok`, `error?` |
+| `keys` | `pageId`, `keys: WireKey[]` — 현재 페이지의 일부 키만 교체 (실시간 키, 바뀐 것만 약 1초마다) |
 | `revoked` | — (폰은 저장된 토큰을 삭제) |
 | `error` | `code`, `message` (`version`, `unauthorized`, `badJson`, …) |
 | `pong` | `t?` |
@@ -63,6 +64,7 @@ Phone                                   PC
 `WireKey` = `{ index, title?, icon?, image?(data URL), color?, textColor?, kind, titlePosition?, titleSize?, hasLong?, toggled? }`
 - `kind`: 현재 상태의 액션 종류(`hotkey`, `page` 등). 폴더 표시 같은 UI 힌트로만 씁니다.
 - `hasLong`: 길게 누르기 동작이 있는 키. 폰은 이 키에 한해 0.5초를 기다려 짧게/길게를 구분합니다. 나머지 키는 손가락이 닿는 순간 바로 `press`를 보냅니다.
+- `progress`: 실시간 키의 0~1 막대(사용량, 타이머 남은 시간).
 - `toggled`: 토글 키의 현재 상태. 토글 상태는 서버가 들고 있고, 모든 폰이 공유합니다. 액션이 성공했을 때만 상태가 바뀌고, 해당 페이지를 보고 있는 모든 폰에 `layout`을 다시 보냅니다.
 - `keyResult`는 성공·실패 모두 옵니다. 폰은 성공 시 ✓, 실패 시 빨간 테두리를 잠깐 표시합니다. `pageId`가 현재 화면과 다르면(페이지를 이동시킨 키) 무시합니다.
 

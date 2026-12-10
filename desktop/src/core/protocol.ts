@@ -58,7 +58,20 @@ export interface KeyConfig {
    * state's action, then flips the state.
    */
   toggle?: ToggleState;
+  /**
+   * Live key: the PC redraws its icon/title every second (clock, timer, usage meters).
+   * Timer/stopwatch keys handle presses themselves (short = start/pause, long = reset).
+   */
+  live?: LiveSpec;
 }
+
+export type LiveSpec =
+  | { kind: 'clock'; format?: 'time' | 'timeSeconds' | 'date' }
+  | { kind: 'timer'; seconds: number }
+  | { kind: 'stopwatch' }
+  | { kind: 'cpu' }
+  | { kind: 'memory' }
+  | { kind: 'gpu' };
 
 export type TitlePosition = 'top' | 'middle' | 'bottom' | 'hidden';
 export type TitleSize = 'small' | 'medium' | 'large';
@@ -132,6 +145,8 @@ export interface WireKey {
   hasLong?: boolean;
   /** Toggle key currently in its second state. */
   toggled?: boolean;
+  /** Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining). */
+  progress?: number;
 }
 
 export type ClientMessage =
@@ -159,6 +174,8 @@ export type ServerMessage =
       keys: WireKey[];
     }
   | { type: 'keyResult'; pageId: string; index: number; ok: boolean; error?: string }
+  /** Partial update: replaces these keys of the current page (live keys, ~1/s). */
+  | { type: 'keys'; pageId: string; keys: WireKey[] }
   | { type: 'error'; code: string; message: string }
   | { type: 'pong'; t?: number }
   /** Device was revoked on the PC; the phone should forget its token. */

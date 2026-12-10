@@ -114,6 +114,31 @@
             </select>
           </label>
         </div>
+        <label>실시간 표시
+          <select id="f-live">
+            <option value="">없음 (고정 아이콘)</option>
+            <option value="clock">시계</option>
+            <option value="timer">타이머</option>
+            <option value="stopwatch">스톱워치</option>
+            <option value="cpu">CPU 사용량</option>
+            <option value="memory">메모리 사용량</option>
+            <option value="gpu">GPU 사용량</option>
+          </select>
+        </label>
+        <div id="f-live-clock" class="row gap" hidden>
+          <label class="grow">시계 형식
+            <select id="f-live-clock-format">
+              <option value="time">시:분</option>
+              <option value="timeSeconds">시:분:초</option>
+              <option value="date">날짜</option>
+            </select>
+          </label>
+        </div>
+        <div id="f-live-timer" class="row gap" hidden>
+          <label class="grow">분<input id="f-live-min" type="number" min="0" max="1440" /></label>
+          <label class="grow">초<input id="f-live-sec" type="number" min="0" max="59" /></label>
+        </div>
+        <p class="muted small" id="f-live-note" hidden></p>
         <div class="row gap">
           <button type="button" id="f-image">이미지 선택…</button>
           <button type="button" id="f-image-clear" class="link">이미지 제거</button>

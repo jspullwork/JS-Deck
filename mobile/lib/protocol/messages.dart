@@ -24,6 +24,8 @@ class WireKey {
   final bool hasLong;
   /// Toggle key in its second state (null = not a toggle key).
   final bool? toggled;
+  /// Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining).
+  final double? progress;
 
   const WireKey({
     required this.index,
@@ -37,6 +39,7 @@ class WireKey {
     this.titleSize = 'medium',
     this.hasLong = false,
     this.toggled,
+    this.progress,
   });
 
   factory WireKey.fromJson(Map<String, dynamic> j) => WireKey(
@@ -51,6 +54,7 @@ class WireKey {
         titleSize: (j['titleSize'] as String?) ?? 'medium',
         hasLong: (j['hasLong'] as bool?) ?? false,
         toggled: j['toggled'] as bool?,
+        progress: (j['progress'] as num?)?.toDouble(),
       );
 
   /// Navigation keys change the page; a success check mark would land on the next page.
@@ -91,6 +95,18 @@ class DeckLayout {
     this.pageCount,
     required this.keys,
   });
+
+  /// Applies a partial `keys` update (live keys) to this page.
+  DeckLayout withKeys(List<WireKey> updated) => DeckLayout(
+        pageId: pageId,
+        pageName: pageName,
+        rows: rows,
+        cols: cols,
+        canGoBack: canGoBack,
+        pageIndex: pageIndex,
+        pageCount: pageCount,
+        keys: {...keys, for (final k in updated) k.index: k},
+      );
 
   factory DeckLayout.fromJson(Map<String, dynamic> j) {
     final keys = <int, WireKey>{};

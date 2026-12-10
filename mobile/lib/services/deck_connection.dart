@@ -221,6 +221,14 @@ class DeckConnection extends ChangeNotifier {
         layout = DeckLayout.fromJson(m);
         _attempt = 0;
         _set(ConnStatus.connected);
+      case 'keys':
+        final l = layout;
+        if (l != null && m['pageId'] == l.pageId) {
+          layout = l.withKeys([
+            for (final k in (m['keys'] as List? ?? const [])) WireKey.fromJson(k as Map<String, dynamic>),
+          ]);
+          notifyListeners();
+        }
       case 'keyResult':
         // A result for another page (the key navigated away) would mark the wrong key.
         if (m['pageId'] == layout?.pageId) {

@@ -120,6 +120,26 @@ assert(layout.pageId === 'page2' && layout.pageIndex === 1 && layout.canGoBack =
 c.send({ type: 'navigate', dir: 'next' });
 layout = await c.next('layout');
 assert(layout.pageId === 'page2', 'navigate past the last page stays put');
+// Live keys on page 2: clock / timer / stopwatch / CPU / memory.
+const lk = (i) => layout.keys.find((k) => k.index === i);
+assert(/^\d{2}:\d{2}$/.test(lk(2).icon), `clock shows HH:mm (${lk(2).icon})`);
+assert(lk(3).icon === '05:00' && lk(3).progress === 1 && lk(3).hasLong === true, 'timer shows 05:00, full bar, long press = reset');
+assert(/%$/.test(lk(5).icon) && lk(5).progress >= 0 && lk(5).progress <= 1, `cpu shows a percentage (${lk(5).icon})`);
+assert(/%$/.test(lk(6).icon) && /메모리/.test(lk(6).title), `memory shows usage (${lk(6).icon} ${lk(6).title})`);
+c.send({ type: 'press', pageId: 'page2', index: 4 }); // start stopwatch
+await c.next('keyResult');
+let upd = await c.next('keys', 4000);
+while (!upd.keys.some((k) => k.index === 4 && k.icon !== '00:00')) upd = await c.next('keys', 4000);
+assert(upd.pageId === 'page2', 'live updates arrive as partial "keys" messages');
+c.send({ type: 'press', pageId: 'page2', index: 4 }); // pause
+await c.next('keyResult');
+upd = await c.next('keys', 4000);
+assert(upd.keys.find((k) => k.index === 4)?.title === '일시정지', 'stopwatch pauses');
+c.send({ type: 'press', pageId: 'page2', index: 4, long: true }); // reset
+await c.next('keyResult');
+upd = await c.next('keys', 4000);
+assert(upd.keys.find((k) => k.index === 4)?.icon === '00:00', 'long press resets the stopwatch');
+
 c.send({ type: 'press', pageId: 'page2', index: 0 }); // "이전 페이지" key
 layout = await c.next('layout');
 assert(layout.pageId === 'home' && layout.pageIndex === 0, 'pagePrev key returns to page 1');

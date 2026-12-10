@@ -82,6 +82,12 @@ export function defaultProfile(): Profile {
         keys: {
           '0': { title: '이전 페이지', icon: '⬅️', color: '#555c66', action: { type: 'pagePrev' } },
           '1': { title: '계산기', icon: '🧮', color: '#1f8a5b', action: { type: 'open', target: process.platform === 'darwin' ? '/System/Applications/Calculator.app' : 'calc.exe' } },
+          '2': { color: '#1d2b3a', live: { kind: 'clock' }, action: { type: 'none' } },
+          '3': { title: '5분 타이머', color: '#2d3a1d', live: { kind: 'timer', seconds: 300 }, action: { type: 'none' } },
+          '4': { color: '#3a2d1d', live: { kind: 'stopwatch' }, action: { type: 'none' } },
+          '5': { color: '#1f2633', live: { kind: 'cpu' }, action: { type: 'open', target: 'taskmgr.exe' } },
+          '6': { color: '#1f2633', live: { kind: 'memory' }, action: { type: 'open', target: 'taskmgr.exe' } },
+          '7': { color: '#1f2633', live: { kind: 'gpu' }, action: { type: 'open', target: 'taskmgr.exe' } },
         },
       },
       media: {
@@ -135,6 +141,14 @@ export function validateProfile(p: Profile): void {
       }
       if (key.titleSize && !['small', 'medium', 'large'].includes(key.titleSize)) {
         throw new Error(`${where}: bad titleSize`);
+      }
+      if (key.live) {
+        const kinds = ['clock', 'timer', 'stopwatch', 'cpu', 'memory', 'gpu'];
+        if (!kinds.includes(key.live.kind)) throw new Error(`${where}: unknown live kind ${key.live.kind}`);
+        if (key.live.kind === 'timer') {
+          const s = key.live.seconds;
+          if (!Number.isInteger(s) || s < 1 || s > 24 * 3600) throw new Error(`${where}: timer must be 1s..24h`);
+        }
       }
     }
   }

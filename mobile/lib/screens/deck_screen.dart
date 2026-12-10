@@ -232,19 +232,21 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
       const topInset = 28.0; // room for the top bar
       final pages = _hasPages(layout);
       final bottomInset = pages && !side ? _pageBarSize : 0.0;
-      final rightInset = pages && side ? _pageBarSize : 0.0;
+      // Landscape: always keep the same margin on BOTH sides, whether or not the page bar is
+      // shown, so the grid stays centred and never shifts when pages are added or a folder opens.
+      final sideInset = side ? _pageBarSize : 0.0;
       final portrait = box.maxHeight > box.maxWidth;
       final transpose = portrait && layout.cols > layout.rows;
       final rows = transpose ? layout.cols : layout.rows;
       final cols = transpose ? layout.rows : layout.cols;
-      final availW = box.maxWidth - pad * 2 - rightInset;
+      final availW = box.maxWidth - pad * 2 - sideInset * 2;
       final availH = box.maxHeight - pad * 2 - topInset - bottomInset;
       // gap = 10% of key size: size*cols + 0.1*size*(cols-1) = avail
       final size = min(availW / (cols + 0.1 * (cols - 1)), availH / (rows + 0.1 * (rows - 1)));
       final gap = size * 0.1;
 
       return Padding(
-        padding: EdgeInsets.only(top: topInset, bottom: bottomInset, right: rightInset),
+        padding: EdgeInsets.only(top: topInset, bottom: bottomInset, left: sideInset, right: sideInset),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

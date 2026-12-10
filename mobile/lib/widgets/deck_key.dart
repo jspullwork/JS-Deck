@@ -179,7 +179,22 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
             right: s * 0.07,
             child: Icon(Icons.folder, size: s * 0.13, color: fg.withValues(alpha: 0.7)),
           ),
-        if (d.hasLong)
+        if (d.progress != null)
+          Positioned(
+            left: s * 0.1,
+            right: s * 0.1,
+            bottom: s * 0.05,
+            height: s * 0.035,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(s * 0.02),
+              child: LinearProgressIndicator(
+                value: d.progress!.clamp(0.0, 1.0),
+                backgroundColor: fg.withValues(alpha: 0.15),
+                valueColor: AlwaysStoppedAnimation(fg.withValues(alpha: 0.8)),
+              ),
+            ),
+          ),
+        if (d.hasLong && d.progress == null)
           Positioned(
             bottom: s * 0.05,
             right: s * 0.07,

@@ -1,7 +1,7 @@
 {
   "format": "jsdeck-profile",
   "version": 1,
-  "exportedAt": "2026-12-10T06:26:52.302Z",
+  "exportedAt": "2026-12-10T07:19:22.196Z",
   "profile": {
     "id": "default",
     "name": "Default",
@@ -161,6 +161,65 @@
             "action": {
               "type": "open",
               "target": "calc.exe"
+            }
+          },
+          "2": {
+            "color": "#1d2b3a",
+            "live": {
+              "kind": "clock"
+            },
+            "action": {
+              "type": "none"
+            }
+          },
+          "3": {
+            "title": "5분 타이머",
+            "color": "#2d3a1d",
+            "live": {
+              "kind": "timer",
+              "seconds": 300
+            },
+            "action": {
+              "type": "none"
+            }
+          },
+          "4": {
+            "color": "#3a2d1d",
+            "live": {
+              "kind": "stopwatch"
+            },
+            "action": {
+              "type": "none"
+            }
+          },
+          "5": {
+            "color": "#1f2633",
+            "live": {
+              "kind": "cpu"
+            },
+            "action": {
+              "type": "open",
+              "target": "taskmgr.exe"
+            }
+          },
+          "6": {
+            "color": "#1f2633",
+            "live": {
+              "kind": "memory"
+            },
+            "action": {
+              "type": "open",
+              "target": "taskmgr.exe"
+            }
+          },
+          "7": {
+            "color": "#1f2633",
+            "live": {
+              "kind": "gpu"
+            },
+            "action": {
+              "type": "open",
+              "target": "taskmgr.exe"
             }
           }
         }

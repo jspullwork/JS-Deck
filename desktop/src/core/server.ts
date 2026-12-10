@@ -4,6 +4,7 @@ import { WebSocketServer, WebSocket, RawData } from 'ws';
 import { ConfigStore, pageOrderOf } from './config';
 import { PairingManager, hashToken, newToken, tokenMatches } from './pairing';
 import { ActionRunner, NavigationTarget } from './actions';
+import { LiveManager } from './live';
 import {
   ClientMessage,
   KeyAction,
@@ -35,6 +36,8 @@ class Session implements NavigationTarget {
   pairAttempts = 0;
   alive = true;
   pageStack: string[] = [];
+  /** Last live-key JSON sent to this phone, per key index (only changes are pushed). */
+  liveCache = new Map<number, string>();
   /** Serializes actions so key presses run in the order they were made. */
   queue: Promise<void> = Promise.resolve();
 
@@ -120,7 +123,9 @@ export class DeckServer extends EventEmitter {
   private wss?: WebSocketServer;
   private readonly sessions = new Set<Session>();
   private heartbeat?: NodeJS.Timeout;
+  private liveTimer?: NodeJS.Timeout;
   private lastProfileJson: string;
+  readonly live = new LiveManager();
   port = 0;
 
   constructor(
@@ -167,6 +172,12 @@ export class DeckServer extends EventEmitter {
         this.wss = wss;
         wss.on('connection', (ws, req) => this.onConnection(ws, req));
         this.heartbeat = setInterval(() => this.checkAlive(), HEARTBEAT_MS);
+        // Tick just after each wall-clock second so clocks flip on time.
+        const startLive = () => {
+          this.tickLive();
+          this.liveTimer = setInterval(() => this.tickLive(), 1000);
+        };
+        this.liveTimer = setTimeout(startLive, 1000 - (Date.now() % 1000) + 20);
         resolve();
       });
     });
@@ -174,6 +185,8 @@ export class DeckServer extends EventEmitter {
 
   async stop(): Promise<void> {
     if (this.heartbeat) clearInterval(this.heartbeat);
+    if (this.liveTimer) clearInterval(this.liveTimer);
+    this.live.dispose();
     for (const s of this.sessions) s.ws.terminate();
     this.sessions.clear();
     await new Promise<void>((r) => (this.wss ? this.wss.close(() => r()) : r()));
@@ -210,9 +223,10 @@ export class DeckServer extends EventEmitter {
     const page: Page | undefined = profile.pages[s.pageId];
     if (!page) return;
     const keys: WireKey[] = Object.entries(page.keys)
-      .map(([i, k]) => toWireKey(Number(i), k, this.isToggled(page.id, Number(i))))
+      .map(([i, k]) => this.wireKey(page.id, Number(i), k))
       .filter((k) => k.index < profile.rows * profile.cols)
       .sort((a, b) => a.index - b.index);
+    s.liveCache = new Map(keys.filter((k) => page.keys[k.index]?.live).map((k) => [k.index, JSON.stringify(k)]));
     const order = pageOrderOf(profile);
     const pageIndex = order.indexOf(page.id);
     s.send({
@@ -225,6 +239,46 @@ export class DeckServer extends EventEmitter {
       ...(pageIndex >= 0 ? { pageIndex, pageCount: order.length } : {}),
       keys,
     });
+  }
+
+  /** A key as the phone should see it right now (toggle state and live values applied). */
+  private wireKey(pageId: string, index: number, k: KeyConfig): WireKey {
+    const w = toWireKey(index, k, this.isToggled(pageId, index));
+    if (!k.live) return w;
+    const v = this.live.view(keyId(pageId, index), k);
+    if (!v) return w;
+    return {
+      ...w,
+      icon: v.icon,
+      image: undefined, // live text replaces any picture
+      title: v.title,
+      color: v.color ?? w.color,
+      progress: v.progress,
+      hasLong: w.hasLong || LiveManager.hasBuiltInLong(k.live) || undefined,
+    };
+  }
+
+  /** Pushes live keys whose value changed to every phone looking at them. */
+  private tickLive(): void {
+    const { profile } = this.config.get();
+    for (const s of this.sessions) {
+      if (!s.authed) continue;
+      const page = profile.pages[s.pageId];
+      if (!page) continue;
+      const changed: WireKey[] = [];
+      for (const [i, k] of Object.entries(page.keys)) {
+        if (!k.live) continue;
+        const index = Number(i);
+        if (index >= profile.rows * profile.cols) continue;
+        const w = this.wireKey(page.id, index, k);
+        const json = JSON.stringify(w);
+        if (s.liveCache.get(index) !== json) {
+          s.liveCache.set(index, json);
+          changed.push(w);
+        }
+      }
+      if (changed.length) s.send({ type: 'keys', pageId: page.id, keys: changed });
+    }
   }
 
   // ----- toggle keys: state is shared by every phone (it mirrors something on the PC) -----
@@ -402,6 +456,13 @@ export class DeckServer extends EventEmitter {
     }
     const key = profile.pages[pageId]?.keys[String(index)];
     if (!key) return;
+    // Timer / stopwatch keys: short = start/pause, long = reset; update every phone at once.
+    if (key.live && this.live.press(keyId(pageId, index), key.live, long && !key.longAction)) {
+      s.send({ type: 'keyResult', pageId, index, ok: true });
+      this.tickLive();
+      this.emit('press', { deviceId: s.deviceId, pageId, index, long, ok: true });
+      return;
+    }
     // Long press runs the long action and leaves toggle state alone.
     const isToggle = !!key.toggle && !(long && key.longAction);
     let action: KeyAction;

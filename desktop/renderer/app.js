@@ -154,10 +154,34 @@ function renderToolbar() {
   $('cols').value = draft.cols;
 }
 
+/** Sample values for the editor preview of live keys (the phone shows the real ones). */
+function livePreview(k) {
+  const l = k.live;
+  if (!l) return null;
+  const now = new Date();
+  const p2 = (n) => String(n).padStart(2, '0');
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  const date = `${now.getMonth() + 1}월 ${now.getDate()}일 (${days[now.getDay()]})`;
+  const dur = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${p2(Math.floor((s % 3600) / 60))}:${p2(s % 60)}` : `${p2(Math.floor(s / 60))}:${p2(s % 60)}`);
+  switch (l.kind) {
+    case 'clock':
+      if (l.format === 'date') return { icon: String(now.getDate()), title: date };
+      return { icon: `${p2(now.getHours())}:${p2(now.getMinutes())}${l.format === 'timeSeconds' ? ':' + p2(now.getSeconds()) : ''}`, title: k.title || date };
+    case 'timer': return { icon: dur(l.seconds), title: k.title || '타이머', progress: 1 };
+    case 'stopwatch': return { icon: '00:00', title: k.title || '스톱워치' };
+    case 'cpu': return { icon: '37%', title: k.title || 'CPU', progress: 0.37 };
+    case 'memory': return { icon: '52%', title: k.title || '메모리', progress: 0.52 };
+    case 'gpu': return { icon: '18%', title: k.title || 'GPU', progress: 0.18 };
+  }
+  return null;
+}
+
 function keyElement(k, index) {
   const el = document.createElement('div');
   el.className = 'key' + (k ? '' : ' empty');
   if (!k) return el;
+  const lv = livePreview(k);
+  if (lv) k = { ...k, icon: lv.icon, title: lv.title, image: undefined, _progress: lv.progress };
   el.style.background = k.color || '#262a33';
   const pos = k.titlePosition ?? 'bottom';
   if (k.image) {
@@ -181,6 +205,17 @@ function keyElement(k, index) {
     b.className = 'badge';
     b.textContent = badge;
     el.append(b);
+  }
+  if (k._progress !== undefined) {
+    const bar = document.createElement('div');
+    bar.className = 'live-bar';
+    const fill = document.createElement('div');
+    fill.style.width = `${Math.round(k._progress * 100)}%`;
+    bar.append(fill);
+    el.append(bar);
+    icon.style.fontSize = 'calc(var(--key, 84px) * .26)'; // "12:34" must fit the key
+  } else if (lv) {
+    icon.style.fontSize = 'calc(var(--key, 84px) * .26)';
   }
   if (k.longAction) {
     const b = document.createElement('span');
@@ -445,6 +480,12 @@ function renderEditor() {
   $('f-textcolor').value = k.textColor ?? '#ffffff';
   $('f-title-pos').value = k.titlePosition ?? 'bottom';
   $('f-title-size').value = k.titleSize ?? 'medium';
+  $('f-live').value = k.live?.kind ?? '';
+  $('f-live-clock-format').value = k.live?.kind === 'clock' ? k.live.format ?? 'time' : 'time';
+  const secs = k.live?.kind === 'timer' ? k.live.seconds : 300;
+  $('f-live-min').value = Math.floor(secs / 60);
+  $('f-live-sec').value = secs % 60;
+  showLiveFields();
   $('f-image-clear').hidden = !k.image;
   $('icon-palette').hidden = true;
   // Long press / toggle are edited as drafts so typing doesn't rebuild the fields.
@@ -533,6 +574,9 @@ function commitFromForm() {
   else k.titlePosition = pos;
   if (size === 'medium') delete k.titleSize;
   else k.titleSize = size;
+  const live = readLive();
+  if (live) k.live = live;
+  else delete k.live;
   try {
     k.action = readAction($('f-action').value);
     if (longDraft) {
@@ -841,6 +885,42 @@ $('multi-add').onclick = () => {
   renderSteps();
   commitFromForm();
 };
+
+// ---------------- live keys ----------------
+
+const LIVE_NOTES = {
+  clock: '현재 시각을 1초마다 갱신해서 보여줍니다. 아래 "동작"은 누를 때 실행됩니다.',
+  timer: '짧게 누르면 시작/일시정지, 길게 누르면 처음으로 돌아갑니다. 끝나면 키가 빨갛게 깜빡이고, 한 번 누르면 멈춥니다. (아래 "동작"은 쓰이지 않습니다)',
+  stopwatch: '짧게 누르면 시작/일시정지, 길게 누르면 0으로 돌아갑니다. (아래 "동작"은 쓰이지 않습니다)',
+  cpu: 'PC의 CPU 사용량을 1초마다 보여줍니다. 아래 "동작"은 누를 때 실행됩니다 (예: taskmgr.exe 열기).',
+  memory: 'PC의 메모리 사용량을 보여줍니다. 아래 "동작"은 누를 때 실행됩니다.',
+  gpu: 'PC의 GPU 사용량을 보여줍니다 (Windows). 처음 몇 초는 "--"로 표시됩니다. 아래 "동작"은 누를 때 실행됩니다.',
+};
+
+function showLiveFields() {
+  const kind = $('f-live').value;
+  $('f-live-clock').hidden = kind !== 'clock';
+  $('f-live-timer').hidden = kind !== 'timer';
+  $('f-live-note').hidden = !kind;
+  $('f-live-note').textContent = LIVE_NOTES[kind] ?? '';
+}
+
+function readLive() {
+  const kind = $('f-live').value;
+  if (!kind) return null;
+  if (kind === 'clock') {
+    const format = $('f-live-clock-format').value;
+    return format === 'time' ? { kind } : { kind, format };
+  }
+  if (kind === 'timer') {
+    const min = Math.max(0, Math.min(1440, Number($('f-live-min').value) || 0));
+    const sec = Math.max(0, Math.min(59, Number($('f-live-sec').value) || 0));
+    return { kind, seconds: Math.max(1, min * 60 + sec) };
+  }
+  return { kind };
+}
+
+$('f-live').addEventListener('change', showLiveFields);
 
 // ---------------- long press & toggle ----------------
 
