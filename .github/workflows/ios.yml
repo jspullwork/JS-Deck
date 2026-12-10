@@ -46,6 +46,15 @@ jobs:
           for i in $(seq 1 40); do grep -q "pairing code" server.log && break; sleep 0.5; done
           cat server.log
           echo "PAIR_CODE=$(grep -o 'pairing code: [0-9]*' server.log | head -1 | awk '{print $3}')" >> "$GITHUB_ENV"
+          # The simulator reaches the server through the runner's LAN address, like a real phone.
+          # (127.0.0.1 from the simulator was refused on the VM-based macOS runners.)
+          HOST_IP=$(grep -o 'addresses: [0-9.]*' server.log | head -1 | awk '{print $2}')
+          echo "HOST_IP=${HOST_IP:-127.0.0.1}" >> "$GITHUB_ENV"
+
+      - name: Check the server answers
+        run: |
+          curl -sS --max-time 5 "http://127.0.0.1:47800/info"; echo
+          curl -sS --max-time 5 "http://$HOST_IP:47800/info"; echo
 
       - name: Boot simulator
         run: |
@@ -86,7 +95,7 @@ jobs:
             xcrun simctl io "$SIM_UDID" screenshot ../screenshots/deck-media.png
           ) &
           flutter test integration_test/app_test.dart -d "$SIM_UDID" \
-            --dart-define=JSDECK_PAIR_CODE="$PAIR_CODE" --dart-define=JSDECK_HOST=127.0.0.1
+            --dart-define=JSDECK_PAIR_CODE="$PAIR_CODE" --dart-define=JSDECK_HOST="$HOST_IP"
 
       - name: PC server log
         if: always()
