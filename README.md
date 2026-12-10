@@ -1,6 +1,6 @@
 # JS-Deck
 
-폰(iOS/Android)을 PC(Windows/macOS)용 버튼 패드로 쓰는 앱입니다. 폰과 PC가 같은 Wi-Fi에 있으면 PC를 자동으로 찾아 연결하고, 버튼을 누르면 PC에서 단축키 입력, 앱/URL 열기, 텍스트 입력, 미디어 제어 같은 동작을 실행합니다.
+폰(iOS/Android)을 Windows PC용 버튼 패드로 쓰는 앱입니다. 폰과 PC가 같은 Wi-Fi에 있으면 PC를 자동으로 찾아 연결하고, 버튼을 누르면 PC에서 단축키 입력, 앱/URL 열기, 텍스트 입력, 미디어 제어 같은 동작을 실행합니다.
 
 - `desktop/`: PC 컴패니언 (Electron + TypeScript). 서버 역할과 버튼 편집기를 함께 담당합니다.
 - `mobile/`: 모바일 앱 (Flutter)
@@ -9,7 +9,7 @@
 - `docs/INSTALL.md`: **사용자용 설치 안내** (릴리스 페이지 본문으로도 사용)
 
 ## 설치 파일 받기
-[Releases](https://github.com/jspullwork/JS-Deck/releases)에서 Windows(.exe), Mac(.dmg), Android(.apk), iPhone(.ipa) 파일을 받을 수 있습니다. 설치 방법은 [docs/INSTALL.md](docs/INSTALL.md)를 참고하세요.
+[Releases](https://github.com/jspullwork/JS-Deck/releases)에서 Windows(.exe), Android(.apk), iPhone(.ipa) 파일을 받을 수 있습니다. 설치 방법은 [docs/INSTALL.md](docs/INSTALL.md)를 참고하세요.
 
 ## 새 버전 배포
 ```bash
@@ -63,5 +63,3 @@ flutter build apk --debug    # Android APK
    - 또는 **QR 코드 스캔**을 누르면 코드 입력 없이 바로 페어링됩니다.
    - 목록에 PC가 안 보이면 **IP 직접 입력**을 사용하세요(PC 창에 주소가 표시됩니다).
 3. 한 번 페어링한 PC는 다음부터 자동으로 연결됩니다.
-
-macOS에서는 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 JS-Deck(개발 중에는 Electron)을 허용해야 키 입력이 동작합니다.

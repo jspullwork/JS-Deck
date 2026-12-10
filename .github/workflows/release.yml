@@ -36,10 +36,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS PC app is out of scope; add `- os: macos-latest / target: --mac` to bring it back.
           - os: windows-latest
             target: --win
-          - os: macos-latest
-            target: --mac
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -62,9 +61,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
-          path: |
-            desktop/release/*.exe
-            desktop/release/*.dmg
+          path: desktop/release/*.exe
           if-no-files-found: error
 
   android:

@@ -12,7 +12,7 @@
 └──────────────────────────────┬──────────────────────────────────┘
                                │ Wi-Fi (같은 LAN)
                                │ mDNS _jsdeck._tcp  +  ws://ip:47800
-┌──────────────────────────────▼──── PC (Electron: Windows / macOS)┐
+┌──────────────────────────────▼──── PC (Electron: Windows)──────┐
 │ DeckServer     WebSocket 서버, 세션별 페이지 스택, 인증           │
 │ PairingManager 6자리 코드(5분), 토큰 발급(sha256만 저장)          │
 │ ActionRunner   hotkey / text / open / media / page / back / multi │
@@ -59,7 +59,7 @@ docs/
 
 | 플랫폼 | 내용 |
 |---|---|
-| macOS (PC) | 키 입력을 보내려면 **손쉬운 사용(Accessibility)** 권한이 필요합니다. 처음 실행할 때 권한 요청이 뜹니다. |
+| macOS (PC) | **지원 범위에서 제외.** 코드에는 macOS 대응(손쉬운 사용 권한 요청 등)이 남아 있지만 빌드·테스트하지 않습니다. |
 | Windows (PC) | 처음 실행할 때 방화벽 허용 창이 뜨면 **개인 네트워크**를 허용해야 합니다. 관리자 권한으로 실행 중인 창에는 키 입력이 전달되지 않습니다(UIPI). |
 | iOS | `NSLocalNetworkUsageDescription`, `NSBonjourServices(_jsdeck._tcp)`가 없으면 탐색과 연결이 조용히 실패합니다. 백그라운드로 가면 소켓이 끊기므로, 앱이 다시 활성화될 때 재연결합니다. |
 | Android | mDNS에 `CHANGE_WIFI_MULTICAST_STATE`가 필요합니다. `dart:io` 소켓은 cleartext 정책의 영향을 받지 않으므로 `ws://`를 그대로 쓸 수 있습니다. |
@@ -75,7 +75,8 @@ docs/
 | **1.5 (완료)** | 시작 시 자동 실행(트레이로 조용히 시작), 멀티 액션 단계 편집기 + 대기 단계, 파일·바로가기·URL 끌어다 놓기로 키 등록(아이콘·이름 자동 추출), 릴리스 자동화 |
 | **2 (완료)** | 토글 키(상태는 서버가 공유), 실행 성공 표시, 페이지 넘기기(페이지/폴더 구분), 프로필 가져오기/내보내기, 길게 누르기, 제목 위치·크기, 기본 아이콘 모음 |
 | 보류 | 여러 프로필과 활성 앱에 따른 자동 전환 (필요성 낮음으로 판단) |
+| 제외 | macOS PC 앱, OBS·Discord 등 외부 프로그램 연동, USB 연결 모드 (2026-12-10 결정) |
 | 3 | 동적 키(시계, CPU, 마이크 음소거 상태 등 PC에서 키 이미지를 갱신), OBS·Discord·Spotify 연동, 길게 누르기 액션 |
 | 4 | 플러그인 SDK(외부 프로세스가 WebSocket으로 액션 등록), `wss://` + 인증서 핀닝, 인앱 결제/구독 |
 | 5 | USB 연결(adb reverse / usbmuxd), 태블릿 대형 그리드, 백업/동기화 |
-| 배포 | Electron: electron-builder로 Windows 설치 파일 서명, macOS notarization. 모바일: 스토어 심사(로컬 네트워크·카메라 권한 사용 목적 명시) |
+| 배포 | Electron: electron-builder로 Windows 설치 파일(현재 서명 없음). 모바일: 스토어 심사(로컬 네트워크·카메라 권한 사용 목적 명시) |
