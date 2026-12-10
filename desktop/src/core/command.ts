@@ -45,7 +45,10 @@ export function runCommand(cmd: ParsedCommand): Promise<void> {
   return new Promise((resolve, reject) => {
     // windowsVerbatimArguments: Node must not re-quote the arguments; the user's quoting
     // (e.g. --profile-directory="Profile 4") is passed through untouched.
+    // It also stops Node from quoting the program path itself, so a path with spaces
+    // ("C:\Program Files\…") would reach the program split in pieces — quote it ourselves.
     const child = spawn(cmd.file, [cmd.args], {
+      argv0: `"${cmd.file}"`,
       cwd: path.dirname(cmd.file),
       detached: true,
       stdio: 'ignore',
