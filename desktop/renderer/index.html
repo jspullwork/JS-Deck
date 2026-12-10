@@ -65,8 +65,10 @@
         <button id="page-rename">이름 변경</button>
         <button id="page-delete" class="danger">삭제</button>
         <span class="spacer"></span>
-        <label>행 <input id="rows" type="number" min="1" max="8" /></label>
-        <label>열 <input id="cols" type="number" min="1" max="8" /></label>
+        <span class="grid-size" title="키 배열 (행 × 열)">
+          <label>행 <input id="rows" type="number" min="1" max="8" /></label>
+          <label>열 <input id="cols" type="number" min="1" max="8" /></label>
+        </span>
         <span class="muted small" id="save-status"></span>
       </div>
 
@@ -79,114 +81,132 @@
     <aside class="editor" id="editor">
       <div class="empty muted" id="editor-empty">편집할 키를 선택하세요</div>
       <form id="editor-form" hidden>
-        <h2 id="editor-title">키</h2>
-        <div class="preview-row">
+        <!-- Header: preview, position, summary, quick actions -->
+        <div class="ed-head">
           <div class="key preview" id="key-preview"></div>
-          <div class="grow">
-            <label>제목<input id="f-title" maxlength="40" /></label>
-            <label>아이콘 (이모지/짧은 글자)
-              <div class="row gap">
-                <input id="f-icon" maxlength="8" class="grow" />
-                <button type="button" id="f-icon-pick" title="기본 아이콘 모음">모음</button>
-              </div>
-            </label>
+          <div class="ed-head-info">
+            <div class="ed-title" id="editor-title">키</div>
+            <div class="ed-sub" id="editor-sub"></div>
+            <div class="row gap ed-head-actions">
+              <button type="button" id="f-test" title="2초 뒤 PC에서 이 키의 동작을 실행합니다">▶ 테스트</button>
+              <button type="button" id="f-clear" class="danger" title="이 키의 설정을 모두 지웁니다">비우기</button>
+            </div>
           </div>
         </div>
-        <div id="icon-palette" class="palette" hidden></div>
-        <div class="row gap">
-          <label class="grow">배경색<input id="f-color" type="color" /></label>
-          <label class="grow">글자색<input id="f-textcolor" type="color" /></label>
-        </div>
-        <div class="row gap">
-          <label class="grow">제목 위치
-            <select id="f-title-pos">
-              <option value="bottom">아래</option>
-              <option value="middle">가운데</option>
-              <option value="top">위</option>
-              <option value="hidden">숨김</option>
-            </select>
-          </label>
-          <label class="grow">글자 크기
-            <select id="f-title-size">
-              <option value="small">작게</option>
-              <option value="medium">보통</option>
-              <option value="large">크게</option>
-            </select>
-          </label>
-        </div>
-        <label>실시간 표시
-          <select id="f-live">
-            <option value="">없음 (고정 아이콘)</option>
-            <option value="clock">시계</option>
-            <option value="timer">타이머</option>
-            <option value="stopwatch">스톱워치</option>
-            <option value="system">시스템 사용량 (CPU · 메모리 · GPU)</option>
-          </select>
-        </label>
-        <div id="f-live-clock" class="row gap" hidden>
-          <label class="grow">시계 형식
-            <select id="f-live-clock-format">
-              <option value="time">시:분</option>
-              <option value="timeSeconds">시:분:초</option>
-              <option value="date">날짜</option>
-            </select>
-          </label>
-        </div>
-        <div id="f-live-timer" class="row gap" hidden>
-          <label class="grow">분<input id="f-live-min" type="number" min="0" max="1440" /></label>
-          <label class="grow">초<input id="f-live-sec" type="number" min="0" max="59" /></label>
-        </div>
-        <p class="muted small" id="f-live-note" hidden></p>
-        <div class="row gap">
-          <button type="button" id="f-image">이미지 선택…</button>
-          <button type="button" id="f-image-clear" class="link">이미지 제거</button>
-        </div>
+        <p class="error small" id="f-error"></p>
 
-        <h3>동작</h3>
-        <label>종류
+        <!-- Appearance -->
+        <section class="ed-card">
+          <h3>표시</h3>
+          <label>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
+
+          <div class="field-label">표시 방식</div>
+          <div class="seg" id="f-visual" role="tablist">
+            <button type="button" data-mode="icon">아이콘</button>
+            <button type="button" data-mode="image">이미지</button>
+            <button type="button" data-mode="live">실시간</button>
+          </div>
+
+          <div data-visual="icon">
+            <div class="row gap">
+              <input id="f-icon" maxlength="8" class="grow" placeholder="이모지나 짧은 글자" />
+              <button type="button" id="f-icon-pick" title="기본 아이콘 모음">모음</button>
+            </div>
+            <div id="icon-palette" class="palette" hidden></div>
+          </div>
+
+          <div data-visual="image">
+            <div class="row gap">
+              <button type="button" id="f-image" class="grow">이미지 선택…</button>
+              <button type="button" id="f-image-clear" class="link">제거</button>
+            </div>
+            <p class="hint">프로그램을 키에 끌어다 놓으면 아이콘이 자동으로 들어갑니다.</p>
+          </div>
+
+          <div data-visual="live">
+            <select id="f-live">
+              <option value="clock">시계</option>
+              <option value="timer">타이머</option>
+              <option value="stopwatch">스톱워치</option>
+              <option value="system">시스템 사용량 (CPU · 메모리 · GPU)</option>
+            </select>
+            <div id="f-live-clock" hidden>
+              <select id="f-live-clock-format">
+                <option value="time">시:분</option>
+                <option value="timeSeconds">시:분:초</option>
+                <option value="date">날짜</option>
+              </select>
+            </div>
+            <div id="f-live-timer" class="row gap" hidden>
+              <label class="inline grow"><input id="f-live-min" type="number" min="0" max="1440" />분</label>
+              <label class="inline grow"><input id="f-live-sec" type="number" min="0" max="59" />초</label>
+            </div>
+            <p class="hint" id="f-live-note" hidden></p>
+          </div>
+
+          <div class="style-grid">
+            <label>배경<input id="f-color" type="color" class="swatch" /></label>
+            <label>글자<input id="f-textcolor" type="color" class="swatch" /></label>
+            <label>제목 위치
+              <select id="f-title-pos">
+                <option value="bottom">아래</option>
+                <option value="middle">가운데</option>
+                <option value="top">위</option>
+                <option value="hidden">숨김</option>
+              </select>
+            </label>
+            <label>글자 크기
+              <select id="f-title-size">
+                <option value="small">작게</option>
+                <option value="medium">보통</option>
+                <option value="large">크게</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- Action -->
+        <section class="ed-card">
+          <h3>동작</h3>
           <select id="f-action">
+            <optgroup label="PC 제어">
+              <option value="hotkey">단축키</option>
+              <option value="text">텍스트 입력</option>
+              <option value="open">열기 (앱 / 파일 / URL)</option>
+              <option value="media">미디어 / 볼륨</option>
+              <option value="multi">멀티 액션</option>
+            </optgroup>
+            <optgroup label="이동">
+              <option value="page">폴더 열기</option>
+              <option value="back">뒤로 (폴더에서 나가기)</option>
+              <option value="pageNext">다음 페이지</option>
+              <option value="pagePrev">이전 페이지</option>
+            </optgroup>
             <option value="none">없음</option>
-            <option value="hotkey">단축키</option>
-            <option value="text">텍스트 입력</option>
-            <option value="open">열기 (앱 / 파일 / URL)</option>
-            <option value="media">미디어 / 볼륨</option>
-            <option value="multi">멀티 액션</option>
-            <option value="page">폴더 열기</option>
-            <option value="back">뒤로 (폴더에서 나가기)</option>
-            <option value="pageNext">다음 페이지</option>
-            <option value="pagePrev">이전 페이지</option>
           </select>
-        </label>
 
-        <div data-for="hotkey">
-          <label>키 조합
+          <div data-for="hotkey">
             <div class="row gap">
               <input id="f-hotkey" class="mono grow" placeholder="mod+shift+s" />
               <button type="button" id="f-record">녹화</button>
             </div>
-          </label>
-          <p class="muted small">mod = macOS에서는 Cmd, Windows에서는 Ctrl. 예: ctrl+alt+delete, f5, cmd+space</p>
-        </div>
-        <div data-for="text">
-          <label>텍스트<textarea id="f-text" rows="4"></textarea></label>
-          <label>방식
+            <p class="hint">녹화를 누르고 키를 누르면 입력됩니다. mod = Windows의 Ctrl</p>
+          </div>
+          <div data-for="text">
+            <textarea id="f-text" rows="3" placeholder="입력할 텍스트"></textarea>
             <select id="f-text-method">
-              <option value="paste">클립보드 붙여넣기 (한글 등 모든 언어)</option>
-              <option value="type">키 입력 (영문만)</option>
+              <option value="paste">클립보드로 붙여넣기 (한글 등 모든 언어)</option>
+              <option value="type">키보드로 입력 (영문만)</option>
             </select>
-          </label>
-        </div>
-        <div data-for="open">
-          <label>대상
+          </div>
+          <div data-for="open">
             <div class="row gap">
               <input id="f-target" class="grow" placeholder="https://… 또는 파일/앱 경로" />
               <button type="button" id="f-browse">찾기…</button>
             </div>
-          </label>
-          <button type="button" id="f-refresh-icon" title="대상 파일의 아이콘을 다시 읽어 키 이미지로 씁니다">아이콘 다시 가져오기</button>
-        </div>
-        <div data-for="media">
-          <label>명령
+            <button type="button" id="f-refresh-icon" class="link" title="대상 파일의 아이콘을 다시 읽어 키 이미지로 씁니다">↻ 아이콘 다시 가져오기</button>
+          </div>
+          <div data-for="media">
             <select id="f-media">
               <option value="playpause">재생 / 일시정지</option>
               <option value="next">다음 트랙</option>
@@ -196,60 +216,60 @@
               <option value="voldown">볼륨 -</option>
               <option value="mute">음소거</option>
             </select>
+          </div>
+          <div data-for="page">
+            <div class="row gap">
+              <select id="f-page" class="grow"></select>
+              <button type="button" id="f-page-new">+ 새 폴더</button>
+            </div>
+          </div>
+          <div data-for="multi">
+            <ol id="multi-steps" class="steps"></ol>
+            <div class="row gap">
+              <select id="multi-add-type" class="grow">
+                <option value="hotkey">단축키</option>
+                <option value="text">텍스트 입력</option>
+                <option value="open">열기 (앱 / 파일 / URL)</option>
+                <option value="media">미디어 / 볼륨</option>
+                <option value="delay">대기</option>
+              </select>
+              <button type="button" id="multi-add">+ 단계</button>
+            </div>
+            <p class="hint">위에서부터 순서대로 실행합니다. 단계 사이에 기다려야 하면 "대기"를 넣으세요.</p>
+          </div>
+          <p class="hint" id="f-action-live-note" hidden>타이머·스톱워치는 누르면 시작/일시정지, 길게 누르면 초기화되므로 이 동작은 쓰이지 않습니다.</p>
+        </section>
+
+        <!-- Extra behaviour -->
+        <section class="ed-card">
+          <h3>추가 동작</h3>
+          <label class="switch">
+            <input type="checkbox" id="f-long-on" />
+            <span class="switch-ui"></span>
+            <span>길게 누르기 <span class="muted small">0.5초 이상 누를 때 다른 동작</span></span>
           </label>
-        </div>
-        <div data-for="page">
-          <label>열 폴더<select id="f-page"></select></label>
-          <button type="button" id="f-page-new">+ 새 폴더 만들기</button>
-        </div>
-        <div data-for="multi">
-          <p class="muted small">위에서부터 순서대로 실행합니다. 단계 사이에 기다려야 하면 "대기"를 넣으세요.</p>
-          <ol id="multi-steps" class="steps"></ol>
-          <div class="row gap">
-            <select id="multi-add-type" class="grow">
-              <option value="hotkey">단축키</option>
-              <option value="text">텍스트 입력</option>
-              <option value="open">열기 (앱 / 파일 / URL)</option>
-              <option value="media">미디어 / 볼륨</option>
-              <option value="delay">대기</option>
-            </select>
-            <button type="button" id="multi-add">+ 단계 추가</button>
+          <div id="f-long" class="subsection" hidden>
+            <select id="f-long-type"></select>
+            <div id="f-long-fields"></div>
           </div>
-        </div>
 
-        <h3>추가 동작</h3>
-        <label class="check">
-          <input type="checkbox" id="f-long-on" />
-          <span>길게 누르기 (0.5초)</span>
-        </label>
-        <div id="f-long" class="subsection" hidden>
-          <p class="muted small">길게 누르면 위 동작 대신 이 동작을 실행합니다.</p>
-          <select id="f-long-type"></select>
-          <div id="f-long-fields"></div>
-        </div>
-
-        <label class="check">
-          <input type="checkbox" id="f-toggle-on" />
-          <span>토글 키 (누를 때마다 두 상태를 번갈아)</span>
-        </label>
-        <div id="f-toggle" class="subsection" hidden>
-          <p class="muted small">위 설정이 첫 번째 상태입니다. 누르면 동작을 실행하고 두 번째 상태로 바뀝니다. 비워 둔 항목은 첫 번째 상태를 그대로 씁니다.</p>
-          <label>제목<input id="f-t-title" maxlength="40" /></label>
-          <div class="row gap">
-            <label class="grow">아이콘<input id="f-t-icon" maxlength="8" /></label>
-            <label class="grow">배경색<input id="f-t-color" type="color" /></label>
+          <label class="switch">
+            <input type="checkbox" id="f-toggle-on" />
+            <span class="switch-ui"></span>
+            <span>토글 키 <span class="muted small">누를 때마다 두 상태를 번갈아</span></span>
+          </label>
+          <div id="f-toggle" class="subsection" hidden>
+            <p class="hint">두 번째 상태의 모습과 동작입니다. 비워 둔 항목은 첫 번째 상태를 따릅니다.</p>
+            <label>제목<input id="f-t-title" maxlength="40" /></label>
+            <div class="style-grid">
+              <label>아이콘<input id="f-t-icon" maxlength="8" /></label>
+              <label>배경<input id="f-t-color" type="color" class="swatch" /></label>
+            </div>
+            <div class="field-label">누를 때 동작</div>
+            <select id="f-t-type"></select>
+            <div id="f-t-fields"></div>
           </div>
-          <label>두 번째 상태에서 누를 때 동작</label>
-          <select id="f-t-type"></select>
-          <div id="f-t-fields"></div>
-        </div>
-
-        <p class="error small" id="f-error"></p>
-        <div class="row gap">
-          <button type="button" id="f-test">PC에서 테스트</button>
-          <span class="spacer"></span>
-          <button type="button" id="f-clear" class="danger">키 비우기</button>
-        </div>
+        </section>
       </form>
     </aside>
 

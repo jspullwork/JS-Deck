@@ -14,7 +14,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  grid-template-columns: 260px minmax(0, 1fr) 330px;
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', sans-serif;
@@ -151,4 +151,55 @@ label.check { margin-top: 6px; }
 .key .m-bar > span { display: block; height: 100%; background: rgba(255,255,255,.8); }
 .key .m-val { width: 2.2em; text-align: right; }
 .key .long-badge { position: absolute; bottom: 3px; right: 6px; font-size: 10px; opacity: .6; }
+/* ---------- key editor panel ---------- */
+.editor { padding: 14px; }
+#editor-form label { margin-bottom: 8px; }
+.ed-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 6px; }
+.ed-head .key.preview { --key: 92px; flex: none; }
+.ed-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ed-title { font-weight: 600; font-size: 14px; }
+.ed-sub { color: var(--muted); font-size: 12px; line-height: 1.35; word-break: break-all; min-height: 2.7em; }
+.ed-head-actions { margin-top: 2px; }
+.ed-head-actions button { flex: 1; padding: 5px 6px; }
+#f-error:empty { display: none; }
+#f-error { margin: 4px 0 8px; }
+.ed-card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ed-card h3 { margin: 0 0 2px; }
+.ed-card > label, .ed-card label { margin-bottom: 0; }
+.ed-card select, .ed-card textarea, .ed-card input:not([type=checkbox]):not([type=color]) { width: 100%; }
+.ed-card .row input, .ed-card .row select { width: auto; }
+.ed-card [data-for], .ed-card [data-visual] { display: flex; flex-direction: column; gap: 6px; }
+.ed-card [data-for][hidden], .ed-card [data-visual][hidden] { display: none !important; }
+.field-label { color: var(--muted); font-size: 12px; margin-bottom: -4px; }
+.hint { color: var(--muted); font-size: 11.5px; line-height: 1.4; margin: 0; }
+.hint[hidden] { display: none; }
+
+/* segmented control */
+.seg { display: flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: none; background: transparent; color: var(--muted); padding: 5px 0; border-radius: 6px; }
+.seg button.active { background: var(--accent); color: #fff; }
+.seg button:not(.active):hover { color: var(--text); background: var(--panel); }
+
+/* colors + title options in a 2x2 grid */
+.style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.style-grid label { display: flex; flex-direction: column; gap: 4px; }
+input[type=color].swatch { width: 100%; height: 30px; padding: 2px; cursor: pointer; }
+
+label.inline { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+label.inline input { flex: 1; }
+
+/* switch-style checkbox */
+label.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; color: var(--text); font-size: 13px; margin: 2px 0; }
+label.switch input { position: absolute; opacity: 0; pointer-events: none; }
+label.switch > span:last-child { display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
+label.switch > span:last-child .muted { font-size: 11.5px; }
+label.switch .switch-ui { flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--border); position: relative; transition: background .15s; }
+label.switch .switch-ui::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .15s; }
+label.switch input:checked + .switch-ui { background: var(--accent); }
+label.switch input:checked + .switch-ui::after { transform: translateX(14px); }
+label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ed-card .subsection { margin: 0 0 4px 44px; padding: 0; border: none; }
+
 .steps:empty::after { content: '아직 단계가 없습니다'; color: var(--muted); font-size: 12px; }
+
+.grid-size { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }

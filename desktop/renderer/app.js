@@ -504,7 +504,8 @@ function renderEditor() {
   $('f-title-size').value = k.titleSize ?? 'medium';
   // Older single meters (cpu / memory / gpu) are edited as the combined system key.
   const liveKind = k.live?.kind;
-  $('f-live').value = ['cpu', 'memory', 'gpu'].includes(liveKind) ? 'system' : liveKind ?? '';
+  $('f-live').value = ['cpu', 'memory', 'gpu'].includes(liveKind) ? 'system' : liveKind ?? 'clock';
+  setVisualMode(k.live ? 'live' : k.image ? 'image' : 'icon');
   $('f-live-clock-format').value = k.live?.kind === 'clock' ? k.live.format ?? 'time' : 'time';
   const secs = k.live?.kind === 'timer' ? k.live.seconds : 300;
   $('f-live-min').value = Math.floor(secs / 60);
@@ -545,10 +546,70 @@ function renderEditor() {
 
 function renderPreview() {
   const old = $('key-preview');
-  const el = keyElement(currentKey() ?? DEFAULT_KEY(), selected);
+  const k = currentKey() ?? DEFAULT_KEY();
+  const el = keyElement(k, selected);
   el.id = 'key-preview';
   el.classList.add('preview');
   old.replaceWith(el);
+  $('editor-sub').textContent = summarizeKey(k);
+}
+
+// ---------------- display mode: icon | image | live ----------------
+
+let visualMode = 'icon';
+
+/** Shows the controls for one way of drawing the key. Only that one applies when saved. */
+function setVisualMode(mode) {
+  visualMode = mode;
+  for (const b of $('f-visual').querySelectorAll('button')) b.classList.toggle('active', b.dataset.mode === mode);
+  for (const el of form.querySelectorAll('[data-visual]')) el.hidden = el.dataset.visual !== mode;
+  showLiveFields();
+}
+
+$('f-visual').addEventListener('click', (e) => {
+  const mode = e.target.closest('button')?.dataset.mode;
+  if (!mode || mode === visualMode) return;
+  setVisualMode(mode);
+  if (mode === 'image' && !currentKey()?.image) {
+    // Nothing to show yet: go straight to picking a picture.
+    $('f-image').click();
+    return;
+  }
+  commitFromForm();
+});
+
+// ---------------- one-line summary under the key position ----------------
+
+const ACTION_LABELS = {
+  none: '동작 없음', hotkey: '단축키', text: '텍스트 입력', open: '열기', media: '미디어', multi: '멀티 액션',
+  page: '폴더 열기', back: '뒤로', pageNext: '다음 페이지', pagePrev: '이전 페이지', delay: '대기',
+};
+const LIVE_LABELS = { clock: '시계', timer: '타이머', stopwatch: '스톱워치', system: '시스템 사용량', cpu: 'CPU', memory: '메모리', gpu: 'GPU' };
+
+function describeAction(a) {
+  if (!a) return ACTION_LABELS.none;
+  switch (a.type) {
+    case 'hotkey': return a.keys.length ? a.keys.join('+') : '단축키 (미입력)';
+    case 'text': return `텍스트 "${a.text.length > 12 ? a.text.slice(0, 12) + '…' : a.text}"`;
+    case 'open': return `열기 ${a.target.split(/[\\/]/).pop() || a.target}`;
+    case 'media': return MEDIA_LABELS[a.command] ?? a.command;
+    case 'multi': return `멀티 액션 ${a.steps.length}단계`;
+    case 'page': return `폴더 "${draft.pages[a.pageId]?.name ?? a.pageId}"`;
+    case 'delay': return `${a.ms}ms 대기`;
+  }
+  return ACTION_LABELS[a.type] ?? a.type;
+}
+
+function summarizeKey(k) {
+  const parts = [];
+  if (k.live && ['timer', 'stopwatch'].includes(k.live.kind)) parts.push(`${LIVE_LABELS[k.live.kind]} (누르면 시작/정지)`);
+  else {
+    if (k.live) parts.push(LIVE_LABELS[k.live.kind] ?? k.live.kind);
+    parts.push(describeAction(k.action));
+  }
+  if (k.longAction) parts.push(`길게: ${describeAction(k.longAction)}`);
+  if (k.toggle) parts.push(`토글 → ${describeAction(k.toggle.action)}`);
+  return parts.join(' · ');
 }
 
 function showActionFields(type) {
@@ -601,6 +662,8 @@ function commitFromForm() {
   const live = readLive();
   if (live) k.live = live;
   else delete k.live;
+  // "아이콘" mode: a picture would hide the emoji, so drop it.
+  if (visualMode === 'icon') delete k.image;
   try {
     k.action = readAction($('f-action').value);
     if (longDraft) {
@@ -673,6 +736,7 @@ $('f-refresh-icon').onclick = async () => {
     k.image = info.image;
     k.icon = '';
     $('f-icon').value = '';
+    setVisualMode('image');
     $('f-image-clear').hidden = false;
     $('f-error').textContent = '';
     renderGrid();
@@ -939,22 +1003,24 @@ $('multi-add').onclick = () => {
 // ---------------- live keys ----------------
 
 const LIVE_NOTES = {
-  clock: '현재 시각을 1초마다 갱신해서 보여줍니다. 아래 "동작"은 누를 때 실행됩니다.',
-  timer: '짧게 누르면 시작/일시정지, 길게 누르면 처음으로 돌아갑니다. 끝나면 키가 빨갛게 깜빡이고, 한 번 누르면 멈춥니다. (아래 "동작"은 쓰이지 않습니다)',
-  stopwatch: '짧게 누르면 시작/일시정지, 길게 누르면 0으로 돌아갑니다. (아래 "동작"은 쓰이지 않습니다)',
-  system:
-    'CPU · 메모리 · GPU 사용량을 한 키에 1초마다 보여줍니다. GPU는 처음 몇 초 동안 "--"로 표시됩니다. 아래 "동작"은 누를 때 실행됩니다 (예: taskmgr.exe 열기).',
+  clock: '현재 시각을 1초마다 갱신합니다.',
+  timer: '누르면 시작/일시정지, 길게 누르면 초기화. 끝나면 빨갛게 깜빡이고, 한 번 누르면 멈춥니다.',
+  stopwatch: '누르면 시작/일시정지, 길게 누르면 0으로 돌아갑니다.',
+  system: 'CPU · 메모리 · GPU 사용량을 1초마다 보여줍니다. GPU는 처음 몇 초 동안 "--"로 표시됩니다.',
 };
 
 function showLiveFields() {
-  const kind = $('f-live').value;
+  const kind = visualMode === 'live' ? $('f-live').value : '';
   $('f-live-clock').hidden = kind !== 'clock';
   $('f-live-timer').hidden = kind !== 'timer';
   $('f-live-note').hidden = !kind;
   $('f-live-note').textContent = LIVE_NOTES[kind] ?? '';
+  // Timer/stopwatch take presses themselves: say so next to the (unused) action.
+  $('f-action-live-note').hidden = kind !== 'timer' && kind !== 'stopwatch';
 }
 
 function readLive() {
+  if (visualMode !== 'live') return null;
   const kind = $('f-live').value;
   if (!kind) return null;
   if (kind === 'clock') {
