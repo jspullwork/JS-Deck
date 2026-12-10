@@ -286,17 +286,17 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
         ? Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              arrow(Icons.keyboard_arrow_up, i > 0, false),
+              arrow(Icons.keyboard_arrow_up, true, false),
               ...dots,
-              arrow(Icons.keyboard_arrow_down, i < n - 1, true),
+              arrow(Icons.keyboard_arrow_down, true, true),
             ],
           )
         : Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              arrow(Icons.chevron_left, i > 0, false),
+              arrow(Icons.chevron_left, true, false),
               ...dots,
-              arrow(Icons.chevron_right, i < n - 1, true),
+              arrow(Icons.chevron_right, true, true),
             ],
           );
   }

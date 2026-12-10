@@ -121,7 +121,10 @@ layout = await c.next('layout');
 assert(layout.pageId === 'page2' && layout.pageIndex === 1 && layout.canGoBack === false, 'navigate next shows page 2');
 c.send({ type: 'navigate', dir: 'next' });
 layout = await c.next('layout');
-assert(layout.pageId === 'page2', 'navigate past the last page stays put');
+assert(layout.pageId === 'home' && layout.pageIndex === 0, 'next on the last page wraps to page 1');
+c.send({ type: 'navigate', dir: 'prev' });
+layout = await c.next('layout');
+assert(layout.pageId === 'page2' && layout.pageIndex === 1, 'prev on page 1 wraps to the last page');
 // Live keys on page 2: clock / timer / stopwatch / CPU / memory.
 const lk = (i) => layout.keys.find((k) => k.index === i);
 assert(/^\d{2}:\d{2}$/.test(lk(2).icon), `clock shows HH:mm (${lk(2).icon})`);

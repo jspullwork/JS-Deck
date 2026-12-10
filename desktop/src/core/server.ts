@@ -73,11 +73,8 @@ class Session implements NavigationTarget {
     const order = pageOrderOf(this.server.config.get().profile);
     let i = order.indexOf(this.pageId);
     if (i < 0) i = Math.max(0, order.indexOf(this.pageStack[0]));
-    const next = i + delta;
-    if (next < 0 || next >= order.length) {
-      this.server.sendLayout(this); // at the edge: nothing to do, but resync the phone
-      return;
-    }
+    // Wrap around: past the last page comes the first, before the first comes the last.
+    const next = (i + delta + order.length) % order.length;
     this.pageStack = [order[next]];
     this.server.sendLayout(this);
   }

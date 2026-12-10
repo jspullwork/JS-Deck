@@ -135,8 +135,8 @@ function renderToolbar() {
   const pos = order.indexOf(pageId);
   $('page-picker-label').textContent = pos >= 0 ? `${pos + 1}. ${draft.pages[pageId].name}` : `📁 ${draft.pages[pageId].name}`;
   if (!$('page-menu').hidden) renderPageMenu();
-  $('page-left').disabled = pos <= 0;
-  $('page-right').disabled = pos < 0 || pos >= order.length - 1;
+  // Arrows wrap around, so they only switch off inside a folder or with a single page.
+  $('page-left').disabled = $('page-right').disabled = pos < 0 || order.length < 2;
   $('page-delete').disabled = pageId === draft.homePageId;
   $('rows').value = draft.rows;
   $('cols').value = draft.cols;
@@ -381,7 +381,9 @@ function addTopPage(name) {
 function stepPage(delta) {
   const order = pageOrder();
   const i = order.indexOf(pageId);
-  if (i >= 0 && order[i + delta]) showPage(order[i + delta]);
+  if (i < 0 || order.length < 2) return;
+  // Wrap around: past the last page comes the first, before the first comes the last.
+  showPage(order[(i + delta + order.length) % order.length]);
 }
 $('page-left').onclick = () => stepPage(-1);
 $('page-right').onclick = () => stepPage(1);
