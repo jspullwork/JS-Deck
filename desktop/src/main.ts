@@ -9,7 +9,7 @@ import { DeckApp } from './core/app';
 import { lanAddresses } from './core/net';
 import type { Profile, ProfileFile } from './core/protocol';
 import { validateProfile } from './core/config';
-import { describeFile, describeUrl } from './fileinfo';
+import { describeFile, describeUrl, KEY_IMAGE_SIZE } from './fileinfo';
 
 /** Launched by the OS at login: start quietly in the tray. */
 const START_HIDDEN = process.argv.includes('--hidden');
@@ -171,7 +171,7 @@ function registerIpc() {
     const img = nativeImage.createFromPath(r.filePaths[0]);
     if (img.isEmpty()) throw new Error('Could not read image');
     // Keys are small; 144px keeps payloads light while staying sharp on 3x screens.
-    return img.resize({ width: 144, height: 144, quality: 'best' }).toDataURL();
+    return img.resize({ width: KEY_IMAGE_SIZE, height: KEY_IMAGE_SIZE, quality: 'best' }).toDataURL();
   });
   ipcMain.handle('dialog:target', async () => {
     const r = await dialog.showOpenDialog(win!, {
