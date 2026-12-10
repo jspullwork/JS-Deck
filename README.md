@@ -6,6 +6,19 @@
 - `mobile/`: 모바일 앱 (Flutter)
 - `docs/ARCHITECTURE.md`: 구조, 설계 결정, 로드맵
 - `docs/PROTOCOL.md`: 통신 프로토콜
+- `docs/INSTALL.md`: **사용자용 설치 안내** (릴리스 페이지 본문으로도 사용)
+
+## 설치 파일 받기
+[Releases](https://github.com/jspullwork/JS-Deck/releases)에서 Windows(.exe), Mac(.dmg), Android(.apk), iPhone(.ipa) 파일을 받을 수 있습니다. 설치 방법은 [docs/INSTALL.md](docs/INSTALL.md)를 참고하세요.
+
+## 새 버전 배포
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+태그를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 모든 플랫폼을 빌드해서 Release를 만듭니다.
+- Android APK는 GitHub Secrets의 `ANDROID_KEYSTORE_*` 키로 서명됩니다. 원본 키는 저장소 밖에 보관합니다. **키를 잃어버리면 기존 설치본 위에 업데이트할 수 없으니 반드시 백업하세요.**
+- iOS는 서명하지 않은 `.ipa`를 만듭니다(Sideloadly로 설치).
+- `.github/workflows/ios.yml`은 master에 푸시할 때마다 iOS 시뮬레이터에서 PC 서버와 연결하는 E2E 테스트를 돌리고, 스크린샷을 artifact로 남깁니다.
 
 ## PC 앱 실행
 

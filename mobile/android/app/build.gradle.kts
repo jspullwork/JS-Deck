@@ -1,8 +1,23 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing. Sources, in order:
+//  1. android/key.properties (local machine, git-ignored)
+//  2. JSDECK_KEYSTORE_PATH / JSDECK_KEYSTORE_PASSWORD / JSDECK_KEY_ALIAS / JSDECK_KEY_PASSWORD (CI secrets)
+// If neither is present, release builds fall back to the debug key (fine for forks / local tests,
+// but such APKs cannot update an installed release build).
+val keyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun signingValue(prop: String, env: String): String? =
+    keyProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = signingValue("storeFile", "JSDECK_KEYSTORE_PATH")
 
 android {
     namespace = "com.jsdeck.jsdeck"
@@ -29,11 +44,25 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = signingValue("storePassword", "JSDECK_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "JSDECK_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "JSDECK_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseStoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("JS-Deck: no release keystore configured, signing release build with the debug key")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+
+jobs:
+  desktop:
+    name: Desktop protocol test (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Protocol E2E test (dry-run server)
+        run: |
+          JSDECK_DRY_RUN=1 JSDECK_DATA_DIR=.jsdeck-ci JSDECK_PORT=47890 node dist/headless.js > server.log 2>&1 &
+          for i in $(seq 1 40); do grep -q "pairing code" server.log && break; sleep 0.5; done
+          CODE=$(grep -o 'pairing code: [0-9]*' server.log | head -1 | awk '{print $3}')
+          node scripts/test-client.mjs "$CODE" 47890
+      - if: always()
+        run: cat server.log || true
+
+  mobile:
+    name: Mobile analyze + unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test test/

@@ -23,8 +23,16 @@ const electronOpener = async (target: string) => {
   if (err) throw new Error(err);
 };
 
-/** 16x16 tray icon drawn in code so the repo needs no binary assets yet. */
+const ICON_PATH = path.join(__dirname, '..', 'build', 'icon.png');
+
 function trayIcon(): Electron.NativeImage {
+  const img = nativeImage.createFromPath(ICON_PATH);
+  if (!img.isEmpty()) return img.resize({ width: 16, height: 16, quality: 'best' });
+  return fallbackTrayIcon();
+}
+
+/** 16x16 tray icon drawn in code, used if build/icon.png is missing. */
+function fallbackTrayIcon(): Electron.NativeImage {
   const size = 16;
   const buf = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -77,6 +85,7 @@ function showWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'JS-Deck',
+    icon: ICON_PATH,
     backgroundColor: '#15171c',
     autoHideMenuBar: true,
     webPreferences: {

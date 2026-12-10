@@ -9,7 +9,8 @@
     "start": "npm run build && electron .",
     "headless": "npm run build && node dist/headless.js",
     "test:client": "node scripts/test-client.mjs",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "dist": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
     "@nut-tree-fork/nut-js": "^4.2.6",
@@ -22,6 +23,62 @@
     "@types/qrcode": "^1.5.5",
     "@types/ws": "^8.5.13",
     "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.9.3"
+  },
+  "productName": "JS-Deck",
+  "author": "jspullwork",
+  "build": {
+    "appId": "com.jsdeck.desktop",
+    "productName": "JS-Deck",
+    "artifactName": "JS-Deck-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "renderer/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@nut-tree-fork/libnut-*/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ]
+    }
   }
 }

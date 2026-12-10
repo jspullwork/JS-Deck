@@ -1,0 +1,98 @@
+# Builds the iOS app and runs it on the iOS simulator against a real (dry-run) PC server
+# started on the same macOS runner. Uploads simulator screenshots as an artifact.
+name: iOS
+
+on:
+  push:
+    branches: [master]
+    paths: ['mobile/**', 'desktop/src/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+env:
+  FLUTTER_VERSION: '3.50.2'
+
+jobs:
+  simulator:
+    name: Build + simulator E2E
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Build iOS (device, no codesign)
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+
+      - name: Start PC server (dry-run)
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+          JSDECK_DRY_RUN=1 JSDECK_DATA_DIR=.jsdeck-ci node dist/headless.js > server.log 2>&1 &
+          for i in $(seq 1 40); do grep -q "pairing code" server.log && break; sleep 0.5; done
+          cat server.log
+          echo "PAIR_CODE=$(grep -o 'pairing code: [0-9]*' server.log | head -1 | awk '{print $3}')" >> "$GITHUB_ENV"
+
+      - name: Boot simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          runtimes = sorted((k for k in d if 'iOS' in k), reverse=True)
+          for r in runtimes:
+              for dev in d[r]:
+                  if dev['name'].startswith('iPhone'):
+                      print(dev['udid']); sys.exit(0)
+          sys.exit(1)")
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: Run E2E test on simulator
+        working-directory: mobile
+        run: |
+          mkdir -p ../screenshots
+          # Take screenshots once the server sees the first key press (test holds the deck for 8s).
+          (
+            until grep -q "press home/0 ok" ../desktop/server.log 2>/dev/null; do sleep 1; done
+            sleep 2
+            xcrun simctl io "$SIM_UDID" screenshot ../screenshots/deck-home.png
+          ) &
+          (
+            until grep -q "press home/4 ok" ../desktop/server.log 2>/dev/null; do sleep 0.5; done
+            sleep 1
+            xcrun simctl io "$SIM_UDID" screenshot ../screenshots/deck-media.png
+          ) &
+          flutter test integration_test/app_test.dart -d "$SIM_UDID" \
+            --dart-define=JSDECK_PAIR_CODE="$PAIR_CODE" --dart-define=JSDECK_HOST=127.0.0.1
+
+      - name: Verify the PC side saw the presses
+        working-directory: desktop
+        run: |
+          cat server.log
+          grep -q "connected devices: .*" server.log
+          grep -q "press home/0 ok" server.log
+          grep -q "press home/4 ok" server.log
+          grep -q "press media/0 ok" server.log
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
