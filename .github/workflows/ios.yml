@@ -66,7 +66,14 @@ jobs:
       - name: Run E2E test on simulator
         working-directory: mobile
         run: |
-          mkdir -p ../screenshots
+          mkdir -p ../screenshots/timeline
+          # Timeline: a screenshot every 5s, so a failure can be seen, not guessed.
+          (
+            for i in $(seq -w 1 60); do
+              xcrun simctl io "$SIM_UDID" screenshot "../screenshots/timeline/$i.png" >/dev/null 2>&1 || true
+              sleep 5
+            done
+          ) &
           # Take screenshots once the server sees the first key press (test holds the deck for 8s).
           (
             until grep -q "press home/0 ok" ../desktop/server.log 2>/dev/null; do sleep 1; done
@@ -81,10 +88,14 @@ jobs:
           flutter test integration_test/app_test.dart -d "$SIM_UDID" \
             --dart-define=JSDECK_PAIR_CODE="$PAIR_CODE" --dart-define=JSDECK_HOST=127.0.0.1
 
+      - name: PC server log
+        if: always()
+        working-directory: desktop
+        run: cat server.log || true
+
       - name: Verify the PC side saw the presses
         working-directory: desktop
         run: |
-          cat server.log
           grep -q "connected devices: .*" server.log
           grep -q "press home/0 ok" server.log
           grep -q "press home/4 ok" server.log

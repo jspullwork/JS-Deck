@@ -20,7 +20,22 @@ Future<void> pumpUntil(WidgetTester t, Finder f, {Duration timeout = const Durat
     await t.pump();
     if (f.evaluate().isNotEmpty) return;
   }
-  throw TestFailure('Timed out waiting for $f');
+  throw TestFailure('Timed out waiting for $f\n${diagnostics()}');
+}
+
+/// What was on screen and what the connection was doing, for CI logs.
+String diagnostics() {
+  final texts = find
+      .byType(Text)
+      .evaluate()
+      .map((e) => (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText() ?? '')
+      .where((s) => s.trim().isNotEmpty)
+      .toSet()
+      .join(' | ');
+  final c = app.services.connection;
+  return 'visible texts: $texts\n'
+      'connection: status=${c.status} message=${c.message} server=${c.serverName} '
+      'target=${c.target?.hosts}:${c.target?.port}';
 }
 
 Future<void> wait(WidgetTester t, Duration d) async {
