@@ -181,6 +181,22 @@ function metersElement(meters) {
   return box;
 }
 
+/**
+ * Same rule as the phone's ··· mark: a long-press action is set, or the key has a built-in
+ * long press (timer / stopwatch reset).
+ */
+function hasLongPress(k) {
+  return !!k.longAction || ['timer', 'stopwatch'].includes(k.live?.kind);
+}
+
+function longBadge() {
+  const b = document.createElement('span');
+  b.className = 'long-badge';
+  b.title = '길게 누르기 동작 있음';
+  b.textContent = '•••';
+  return b;
+}
+
 function keyElement(k, index) {
   const el = document.createElement('div');
   el.className = 'key' + (k ? '' : ' empty');
@@ -189,6 +205,7 @@ function keyElement(k, index) {
   if (lv?.meters) {
     el.style.background = k.color || '#262a33';
     el.append(metersElement(lv.meters));
+    if (hasLongPress(k)) el.append(longBadge());
     return el;
   }
   if (lv) k = { ...k, icon: lv.icon, title: lv.title, image: undefined, _progress: lv.progress };
@@ -227,13 +244,7 @@ function keyElement(k, index) {
   } else if (lv) {
     icon.style.fontSize = 'calc(var(--key, 84px) * .26)';
   }
-  if (k.longAction) {
-    const b = document.createElement('span');
-    b.className = 'long-badge';
-    b.title = '길게 누르기 동작 있음';
-    b.textContent = '•••';
-    el.append(b);
-  }
+  if (hasLongPress(k)) el.append(longBadge());
   return el;
 }
 
