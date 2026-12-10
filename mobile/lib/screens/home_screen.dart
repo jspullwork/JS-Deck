@@ -88,6 +88,44 @@ class _HomeScreenState extends State<HomeScreen> {
     _open(ConnectTarget(name: host, hosts: [host], port: port));
   }
 
+  static const _timeoutOptions = <(int, String)>[
+    (-1, '항상 켜 두기'),
+    (1, '1분 동안 안 쓰면 끄기'),
+    (5, '5분 동안 안 쓰면 끄기'),
+    (10, '10분 동안 안 쓰면 끄기'),
+    (30, '30분 동안 안 쓰면 끄기'),
+    (0, '폰 설정 따르기'),
+  ];
+
+  Future<void> _settings() async {
+    final current = services.storage.screenTimeoutMinutes;
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('버튼 화면 자동 꺼짐'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              '정한 시간 동안 아무것도 누르지 않으면 화면을 검게 끄고, 폰 설정대로 화면이 꺼지게 합니다. 검은 화면을 한 번 누르면 다시 켜집니다.',
+              style: TextStyle(fontSize: 13),
+            ),
+          ),
+          for (final (value, label) in _timeoutOptions)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, value),
+              child: Row(children: [
+                Icon(value == current ? Icons.radio_button_checked : Icons.radio_button_unchecked, size: 20),
+                const SizedBox(width: 12),
+                Text(label),
+              ]),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) await services.storage.setScreenTimeoutMinutes(picked);
+  }
+
   Future<void> _forget(SavedServer s) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -109,7 +147,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('JS-Deck'), backgroundColor: Colors.transparent),
+      appBar: AppBar(
+        title: const Text('JS-Deck'),
+        backgroundColor: Colors.transparent,
+        actions: [
+          IconButton(icon: const Icon(Icons.settings), tooltip: '설정', onPressed: _settings),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: services.discovery,
         builder: (context, _) {

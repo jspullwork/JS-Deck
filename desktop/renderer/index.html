@@ -95,76 +95,6 @@
         </div>
         <p class="error small" id="f-error"></p>
 
-        <!-- Appearance -->
-        <section class="ed-card">
-          <h3>표시</h3>
-          <label>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
-
-          <div class="field-label">표시 방식</div>
-          <div class="seg" id="f-visual" role="tablist">
-            <button type="button" data-mode="icon">아이콘</button>
-            <button type="button" data-mode="image">이미지</button>
-            <button type="button" data-mode="live">실시간</button>
-          </div>
-
-          <div data-visual="icon">
-            <div class="row gap">
-              <input id="f-icon" maxlength="8" class="grow" placeholder="이모지나 짧은 글자" />
-              <button type="button" id="f-icon-pick" title="기본 아이콘 모음">모음</button>
-            </div>
-            <div id="icon-palette" class="palette" hidden></div>
-          </div>
-
-          <div data-visual="image">
-            <div class="row gap">
-              <button type="button" id="f-image" class="grow">이미지 선택…</button>
-              <button type="button" id="f-image-clear" class="link">제거</button>
-            </div>
-            <p class="hint">프로그램을 키에 끌어다 놓으면 아이콘이 자동으로 들어갑니다.</p>
-          </div>
-
-          <div data-visual="live">
-            <select id="f-live">
-              <option value="clock">시계</option>
-              <option value="timer">타이머</option>
-              <option value="stopwatch">스톱워치</option>
-              <option value="system">시스템 사용량 (CPU · 메모리 · GPU)</option>
-            </select>
-            <div id="f-live-clock" hidden>
-              <select id="f-live-clock-format">
-                <option value="time">시:분</option>
-                <option value="timeSeconds">시:분:초</option>
-                <option value="date">날짜</option>
-              </select>
-            </div>
-            <div id="f-live-timer" class="row gap" hidden>
-              <label class="inline grow"><input id="f-live-min" type="number" min="0" max="1440" />분</label>
-              <label class="inline grow"><input id="f-live-sec" type="number" min="0" max="59" />초</label>
-            </div>
-            <p class="hint" id="f-live-note" hidden></p>
-          </div>
-
-          <div class="style-grid">
-            <label>배경<input id="f-color" type="color" class="swatch" /></label>
-            <label>글자<input id="f-textcolor" type="color" class="swatch" /></label>
-            <label>제목 위치
-              <select id="f-title-pos">
-                <option value="bottom">아래</option>
-                <option value="middle">가운데</option>
-                <option value="top">위</option>
-                <option value="hidden">숨김</option>
-              </select>
-            </label>
-            <label>글자 크기
-              <select id="f-title-size">
-                <option value="small">작게</option>
-                <option value="medium">보통</option>
-                <option value="large">크게</option>
-              </select>
-            </label>
-          </div>
-        </section>
-
         <!-- Action -->
         <section class="ed-card">
           <h3>동작</h3>
@@ -181,6 +111,12 @@
               <option value="back">뒤로 (폴더에서 나가기)</option>
               <option value="pageNext">다음 페이지</option>
               <option value="pagePrev">이전 페이지</option>
+            </optgroup>
+            <optgroup label="실시간 표시">
+              <option value="live:clock">시계</option>
+              <option value="live:timer">타이머</option>
+              <option value="live:stopwatch">스톱워치</option>
+              <option value="live:system">시스템 사용량 (CPU · 메모리 · GPU)</option>
             </optgroup>
             <option value="none">없음</option>
           </select>
@@ -237,7 +173,74 @@
             </div>
             <p class="hint">위에서부터 순서대로 실행합니다. 단계 사이에 기다려야 하면 "대기"를 넣으세요.</p>
           </div>
-          <p class="hint" id="f-action-live-note" hidden>타이머·스톱워치는 누르면 시작/일시정지, 길게 누르면 초기화되므로 이 동작은 쓰이지 않습니다.</p>
+          <div data-for="live:clock">
+            <div id="f-live-clock">
+              <select id="f-live-clock-format">
+                <option value="time">시:분</option>
+                <option value="timeSeconds">시:분:초</option>
+                <option value="date">날짜</option>
+              </select>
+            </div>
+          </div>
+          <div data-for="live:timer">
+            <div id="f-live-timer" class="row gap">
+              <label class="inline grow"><input id="f-live-min" type="number" min="0" max="1440" />분</label>
+              <label class="inline grow"><input id="f-live-sec" type="number" min="0" max="59" />초</label>
+            </div>
+          </div>
+          <p class="hint" id="f-live-note" hidden></p>
+        </section>
+
+        <!-- Appearance -->
+        <section class="ed-card">
+          <h3>표시</h3>
+          <label>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
+
+          <div id="f-visual-box">
+          <div class="field-label">표시 방식</div>
+          <div class="seg" id="f-visual" role="tablist">
+            <button type="button" data-mode="icon">아이콘</button>
+            <button type="button" data-mode="image">이미지</button>
+          </div>
+
+          <div data-visual="icon">
+            <div class="row gap">
+              <input id="f-icon" maxlength="8" class="grow" placeholder="이모지나 짧은 글자" />
+              <button type="button" id="f-icon-pick" title="기본 아이콘 모음">모음</button>
+            </div>
+            <div id="icon-palette" class="palette" hidden></div>
+          </div>
+
+          <div data-visual="image">
+            <div class="row gap">
+              <button type="button" id="f-image" class="grow">이미지 선택…</button>
+              <button type="button" id="f-image-clear" class="link">제거</button>
+            </div>
+            <p class="hint">프로그램을 키에 끌어다 놓으면 아이콘이 자동으로 들어갑니다.</p>
+          </div>
+
+          </div>
+          <p class="hint" id="f-visual-live-note" hidden>실시간 표시 동작은 PC가 키 화면을 직접 그립니다. 제목과 색만 정할 수 있습니다.</p>
+
+          <div class="style-grid">
+            <label>배경<input id="f-color" type="color" class="swatch" /></label>
+            <label>글자<input id="f-textcolor" type="color" class="swatch" /></label>
+            <label>제목 위치
+              <select id="f-title-pos">
+                <option value="bottom">아래</option>
+                <option value="middle">가운데</option>
+                <option value="top">위</option>
+                <option value="hidden">숨김</option>
+              </select>
+            </label>
+            <label>글자 크기
+              <select id="f-title-size">
+                <option value="small">작게</option>
+                <option value="medium">보통</option>
+                <option value="large">크게</option>
+              </select>
+            </label>
+          </div>
         </section>
 
         <!-- Extra behaviour -->

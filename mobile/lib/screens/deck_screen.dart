@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -23,12 +24,48 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   final Map<int, bool> _feedbackOk = {};
   bool _pairDialogOpen = false;
 
+  // ---- screen timeout: keep the screen on while in use, go dark after N idle minutes ----
+  Timer? _idleTimer;
+  bool _dark = false;
+
+  /// -1 = always on, 0 = follow the phone's setting, N = dark after N idle minutes.
+  int get _timeoutMinutes => services.storage.screenTimeoutMinutes;
+
+  void _onActivity() {
+    if (_dark) return; // the overlay handles waking up
+    _idleTimer?.cancel();
+    final m = _timeoutMinutes;
+    if (m > 0) _idleTimer = Timer(Duration(minutes: m), _goDark);
+  }
+
+  void _applyWakelock() {
+    if (_timeoutMinutes == 0 || _dark) {
+      WakelockPlus.disable();
+    } else {
+      WakelockPlus.enable();
+    }
+  }
+
+  /// Black overlay (OLED pixels off) and let the phone's own timeout turn the screen off.
+  void _goDark() {
+    if (!mounted) return;
+    setState(() => _dark = true);
+    _applyWakelock();
+  }
+
+  void _wake() {
+    setState(() => _dark = false);
+    _applyWakelock();
+    _onActivity();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    WakelockPlus.enable();
+    _applyWakelock();
+    _onActivity();
     conn.addListener(_onConn);
     conn.flashes.addListener(_onFlash);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -41,6 +78,7 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     conn.removeListener(_onConn);
     conn.flashes.removeListener(_onFlash);
+    _idleTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     WakelockPlus.disable();
     super.dispose();
@@ -48,7 +86,11 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) conn.onResume();
+    if (state == AppLifecycleState.resumed) {
+      conn.onResume();
+      // Coming back (e.g. after the phone screen turned off): start fresh, not dark.
+      if (_dark) _wake();
+    }
   }
 
   void _onConn() {
@@ -121,6 +163,28 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Every touch counts as activity (Listener doesn't take the touch away from the keys).
+    return Listener(
+      onPointerDown: (_) => _onActivity(),
+      child: Stack(
+        children: [
+          _deck(context),
+          // Dark mode: an opaque layer swallows the first tap so it wakes the screen
+          // without pressing whatever key is underneath.
+          if (_dark)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _wake,
+                child: const ColoredBox(color: Colors.black),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _deck(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(

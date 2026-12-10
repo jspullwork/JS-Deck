@@ -93,6 +93,12 @@ class Storage {
     if (lastServerId == serverId) await _prefs.remove(_kLast);
   }
 
+  /// Deck screen timeout in minutes: -1 = always on, 0 = follow the phone's own setting,
+  /// N = keep the screen on, then go dark after N idle minutes. Default 5.
+  static const _kScreenTimeout = 'screenTimeoutMinutes';
+  int get screenTimeoutMinutes => _prefs.getInt(_kScreenTimeout) ?? 5;
+  Future<void> setScreenTimeoutMinutes(int minutes) => _prefs.setInt(_kScreenTimeout, minutes);
+
   String? get lastServerId => _prefs.getString(_kLast);
   Future<void> setLastServerId(String? id) =>
       id == null ? _prefs.remove(_kLast) : _prefs.setString(_kLast, id);

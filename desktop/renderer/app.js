@@ -504,8 +504,8 @@ function renderEditor() {
   $('f-title-size').value = k.titleSize ?? 'medium';
   // Older single meters (cpu / memory / gpu) are edited as the combined system key.
   const liveKind = k.live?.kind;
-  $('f-live').value = ['cpu', 'memory', 'gpu'].includes(liveKind) ? 'system' : liveKind ?? 'clock';
-  setVisualMode(k.live ? 'live' : k.image ? 'image' : 'icon');
+  const liveAction = liveKind ? 'live:' + (['cpu', 'memory', 'gpu'].includes(liveKind) ? 'system' : liveKind) : null;
+  setVisualMode(k.image ? 'image' : 'icon');
   $('f-live-clock-format').value = k.live?.kind === 'clock' ? k.live.format ?? 'time' : 'time';
   const secs = k.live?.kind === 'timer' ? k.live.seconds : 300;
   $('f-live-min').value = Math.floor(secs / 60);
@@ -518,7 +518,7 @@ function renderEditor() {
   toggleDraft = k.toggle ? structuredClone(k.toggle) : null;
   renderExtras();
   const a = k.action ?? { type: 'none' };
-  $('f-action').value = a.type;
+  $('f-action').value = liveAction ?? a.type;
   $('f-hotkey').value = a.type === 'hotkey' ? a.keys.join('+') : '';
   $('f-text').value = a.type === 'text' ? a.text : '';
   $('f-text-method').value = a.type === 'text' ? a.method ?? 'paste' : 'paste';
@@ -539,7 +539,8 @@ function renderEditor() {
       }),
   );
   if (a.type === 'page') pageSel.value = a.pageId;
-  showActionFields(a.type);
+  showActionFields(liveAction ?? a.type);
+  showLiveFields(); // after the action select is set: live actions hide the icon/image choice
   $('f-error').textContent = '';
   renderPreview();
 }
@@ -602,9 +603,11 @@ function describeAction(a) {
 
 function summarizeKey(k) {
   const parts = [];
-  if (k.live && ['timer', 'stopwatch'].includes(k.live.kind)) parts.push(`${LIVE_LABELS[k.live.kind]} (누르면 시작/정지)`);
-  else {
-    if (k.live) parts.push(LIVE_LABELS[k.live.kind] ?? k.live.kind);
+  if (k.live) {
+    const label = LIVE_LABELS[k.live.kind] ?? k.live.kind;
+    parts.push(['timer', 'stopwatch'].includes(k.live.kind) ? label + ' (누르면 시작/정지, 길게 누르면 초기화)' : '실시간 ' + label);
+    if (k.action && k.action.type !== 'none') parts.push(describeAction(k.action));
+  } else {
     parts.push(describeAction(k.action));
   }
   if (k.longAction) parts.push(`길게: ${describeAction(k.longAction)}`);
@@ -665,7 +668,8 @@ function commitFromForm() {
   // "아이콘" mode: a picture would hide the emoji, so drop it.
   if (visualMode === 'icon') delete k.image;
   try {
-    k.action = readAction($('f-action').value);
+    const chosen = $('f-action').value;
+    k.action = chosen.startsWith('live:') ? { type: 'none' } : readAction(chosen);
     if (longDraft) {
       validateStep(longDraft, '길게 누르기');
       k.longAction = structuredClone(longDraft);
@@ -774,14 +778,18 @@ $('f-clear').onclick = () => {
 };
 $('f-test').onclick = async () => {
   try {
+    if ($('f-action').value.startsWith('live:')) {
+      $('f-error').textContent = '실시간 표시는 폰 화면에서 확인하세요';
+      return;
+    }
     const action = readAction($('f-action').value);
-    if (action.type === 'page' || action.type === 'back') {
+    if (['page', 'back', 'pageNext', 'pagePrev'].includes(action.type)) {
       $('f-error').textContent = '페이지 이동은 폰에서만 테스트할 수 있습니다';
       return;
     }
-    // Give the user a moment to focus the target window.
-    $('f-error').textContent = '2초 후 실행합니다…';
-    await new Promise((r) => setTimeout(r, 2000));
+    // A moment to click the window that should receive the keys (otherwise they land in JS-Deck).
+    $('f-error').textContent = '1초 후 실행합니다… 입력받을 창을 클릭하세요';
+    await new Promise((r) => setTimeout(r, 1000));
     await api.testAction(action);
     $('f-error').textContent = '';
   } catch (e) {
@@ -1009,19 +1017,22 @@ const LIVE_NOTES = {
   system: 'CPU · 메모리 · GPU 사용량을 1초마다 보여줍니다. GPU는 처음 몇 초 동안 "--"로 표시됩니다.',
 };
 
+function liveKindChosen() {
+  const v = $('f-action').value;
+  return v.startsWith('live:') ? v.slice(5) : '';
+}
+
+/** Live actions draw the key themselves: hide icon/image choice, show the matching note. */
 function showLiveFields() {
-  const kind = visualMode === 'live' ? $('f-live').value : '';
-  $('f-live-clock').hidden = kind !== 'clock';
-  $('f-live-timer').hidden = kind !== 'timer';
+  const kind = liveKindChosen();
   $('f-live-note').hidden = !kind;
   $('f-live-note').textContent = LIVE_NOTES[kind] ?? '';
-  // Timer/stopwatch take presses themselves: say so next to the (unused) action.
-  $('f-action-live-note').hidden = kind !== 'timer' && kind !== 'stopwatch';
+  $('f-visual-box').hidden = !!kind;
+  $('f-visual-live-note').hidden = !kind;
 }
 
 function readLive() {
-  if (visualMode !== 'live') return null;
-  const kind = $('f-live').value;
+  const kind = liveKindChosen();
   if (!kind) return null;
   if (kind === 'clock') {
     const format = $('f-live-clock-format').value;
@@ -1035,7 +1046,7 @@ function readLive() {
   return { kind };
 }
 
-$('f-live').addEventListener('change', showLiveFields);
+$('f-action').addEventListener('change', showLiveFields);
 
 // ---------------- long press & toggle ----------------
 
