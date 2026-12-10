@@ -223,3 +223,8 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 .pm-num { color: var(--muted); font-variant-numeric: tabular-nums; width: 14px; }
 .pm-name { flex: 1; }
 .pm-tag { font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+
+/* joined button pair (page arrows) */
+.btn-group { display: inline-flex; }
+.btn-group button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.btn-group button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
