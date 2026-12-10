@@ -24,7 +24,10 @@ async function init() {
 
 function applyState(s) {
   state = s;
-  if (!savePending) {
+  // Re-render only when the profile really changed elsewhere (e.g. an import). Our own save
+  // echoes back unchanged, and re-rendering then would wipe what is being edited but not yet
+  // saved (e.g. a long-press action that is switched on but has no key combo yet).
+  if (!savePending && (!draft || JSON.stringify(s.profile) !== JSON.stringify(draft))) {
     draft = structuredClone(s.profile);
     if (!pageId || !draft.pages[pageId]) pageId = draft.homePageId;
     if (selected !== null && selected >= draft.rows * draft.cols) selected = null;

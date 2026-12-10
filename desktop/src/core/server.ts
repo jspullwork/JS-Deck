@@ -155,10 +155,14 @@ export class DeckServer extends EventEmitter {
   private listen(port: number): Promise<void> {
     return new Promise((resolve, reject) => {
       const server = http.createServer((req, res) => this.onHttp(req, res));
-      const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
       server.once('error', reject);
       server.listen(port, '0.0.0.0', () => {
         server.off('error', reject);
+        // Attach the WebSocket server only once the port is ours: it re-emits the HTTP server's
+        // errors on itself, and an unhandled EADDRINUSE there crashed the app instead of
+        // letting start() move on to the next port.
+        const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+        wss.on('error', (e) => console.warn('[ws] server error:', e.message));
         this.http = server;
         this.wss = wss;
         wss.on('connection', (ws, req) => this.onConnection(ws, req));
