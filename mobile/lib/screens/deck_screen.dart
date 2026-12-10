@@ -29,7 +29,7 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   bool _dark = false;
 
   /// -1 = always on, 0 = follow the phone's setting, N = dark after N idle minutes.
-  int get _timeoutMinutes => services.storage.screenTimeoutMinutes;
+  int get _timeoutMinutes => conn.screenTimeout.value;
 
   void _onActivity() {
     if (_dark) return; // the overlay handles waking up
@@ -53,6 +53,17 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     _applyWakelock();
   }
 
+  /// The PC changed the timeout: apply it right away (and wake up if it is now "always on").
+  void _onTimeoutSetting() {
+    if (!mounted) return;
+    if (_dark && _timeoutMinutes <= 0) {
+      _wake();
+      return;
+    }
+    _applyWakelock();
+    _onActivity();
+  }
+
   void _wake() {
     setState(() => _dark = false);
     _applyWakelock();
@@ -68,6 +79,7 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     _onActivity();
     conn.addListener(_onConn);
     conn.flashes.addListener(_onFlash);
+    conn.screenTimeout.addListener(_onTimeoutSetting);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _onConn();
     });
@@ -78,6 +90,7 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     conn.removeListener(_onConn);
     conn.flashes.removeListener(_onFlash);
+    conn.screenTimeout.removeListener(_onTimeoutSetting);
     _idleTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     WakelockPlus.disable();

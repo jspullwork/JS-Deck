@@ -32,6 +32,11 @@ export interface AppConfig {
   devices: PairedDevice[];
   /** Start with the OS login (installed builds only). */
   openAtLogin: boolean;
+  /**
+   * Phone deck screen timeout, applied to every connected phone:
+   * -1 = always on, 0 = follow the phone's own setting, N = go dark after N idle minutes.
+   */
+  phoneScreenTimeout: number;
 }
 
 export function defaultProfile(): Profile {
@@ -111,6 +116,7 @@ function defaultConfig(): AppConfig {
     profile: defaultProfile(),
     devices: [],
     openAtLogin: true,
+    phoneScreenTimeout: 5,
   };
 }
 

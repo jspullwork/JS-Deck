@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('jsdeck', {
   describeFile: (path: string) => ipcRenderer.invoke('file:describe', path),
   describeUrl: (url: string) => ipcRenderer.invoke('url:describe', url),
   setOpenAtLogin: (enabled: boolean) => ipcRenderer.invoke('settings:openAtLogin', enabled),
+  setPhoneScreenTimeout: (minutes: number) => ipcRenderer.invoke('settings:phoneScreenTimeout', minutes),
   /** Save dialog → writes the profile; resolves to the file path or null. */
   exportProfile: () => ipcRenderer.invoke('profile:export'),
   /** Open dialog → replaces the profile; resolves to the profile name or null. */

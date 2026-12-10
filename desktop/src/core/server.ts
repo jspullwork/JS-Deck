@@ -125,6 +125,7 @@ export class DeckServer extends EventEmitter {
   private heartbeat?: NodeJS.Timeout;
   private liveTimer?: NodeJS.Timeout;
   private lastProfileJson: string;
+  private lastScreenTimeout: number;
   readonly live = new LiveManager();
   port = 0;
 
@@ -135,6 +136,7 @@ export class DeckServer extends EventEmitter {
   ) {
     super();
     this.lastProfileJson = JSON.stringify(config.get().profile);
+    this.lastScreenTimeout = config.get().phoneScreenTimeout;
     // Push layout changes from the editor to every connected phone immediately.
     config.on('change', () => this.onConfigChange());
   }
@@ -295,8 +297,14 @@ export class DeckServer extends EventEmitter {
     for (const s of this.sessions) if (s.authed && s.pageId === pageId) this.sendLayout(s);
   }
 
+  private settingsMessage(): ServerMessage {
+    return { type: 'settings', screenTimeoutMinutes: this.config.get().phoneScreenTimeout };
+  }
+
   private onConfigChange(): void {
-    const { profile, devices } = this.config.get();
+    const { profile, devices, phoneScreenTimeout } = this.config.get();
+    const settingsChanged = phoneScreenTimeout !== this.lastScreenTimeout;
+    this.lastScreenTimeout = phoneScreenTimeout;
     const profileJson = JSON.stringify(profile);
     const profileChanged = profileJson !== this.lastProfileJson;
     this.lastProfileJson = profileJson;
@@ -307,6 +315,7 @@ export class DeckServer extends EventEmitter {
         s.ws.close(4001, 'revoked');
         continue;
       }
+      if (settingsChanged) s.send(this.settingsMessage());
       if (!profileChanged) continue;
       // Drop pages that no longer exist from the navigation stack; the root must be a top-level page.
       s.pageStack = s.pageStack.filter((id) => profile.pages[id]);
@@ -444,6 +453,7 @@ export class DeckServer extends EventEmitter {
         d.name = s.deviceName;
       }
     });
+    s.send(this.settingsMessage());
     this.sendLayout(s);
     this.emit('sessions', this.sessionList());
   }

@@ -60,6 +60,10 @@ class DeckConnection extends ChangeNotifier {
   String? serverName;
   final ValueNotifier<KeyFlash?> flashes = ValueNotifier(null);
 
+  /// Deck screen timeout chosen on the PC (see Storage.screenTimeoutMinutes). Remembered,
+  /// so it also applies while the PC is unreachable.
+  late final ValueNotifier<int> screenTimeout = ValueNotifier(_storage.screenTimeoutMinutes);
+
   WebSocket? _ws;
   StreamSubscription? _sub;
   Timer? _retryTimer;
@@ -229,6 +233,12 @@ class DeckConnection extends ChangeNotifier {
           ]);
           notifyListeners();
         }
+      case 'settings':
+        final t = (m['screenTimeoutMinutes'] as num?)?.toInt();
+        if (t != null && t != screenTimeout.value) {
+          screenTimeout.value = t;
+          _storage.setScreenTimeoutMinutes(t);
+        }
       case 'keyResult':
         // A result for another page (the key navigated away) would mark the wrong key.
         if (m['pageId'] == layout?.pageId) {
@@ -379,6 +389,7 @@ class DeckConnection extends ChangeNotifier {
   void dispose() {
     disconnect();
     flashes.dispose();
+    screenTimeout.dispose();
     super.dispose();
   }
 }

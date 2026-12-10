@@ -45,6 +45,17 @@
           <span id="set-autostart-label">시작 시 자동 실행</span>
         </label>
         <p class="muted small" id="set-autostart-note" hidden>개발 모드에서는 저장만 되고, 설치판에서 적용됩니다.</p>
+        <label style="margin-top:12px">폰 화면 자동 꺼짐
+          <select id="set-phone-timeout">
+            <option value="-1">항상 켜 두기</option>
+            <option value="1">1분 동안 안 쓰면 끄기</option>
+            <option value="5">5분 동안 안 쓰면 끄기</option>
+            <option value="10">10분 동안 안 쓰면 끄기</option>
+            <option value="30">30분 동안 안 쓰면 끄기</option>
+            <option value="0">폰 설정 따르기</option>
+          </select>
+        </label>
+        <p class="muted small">연결된 모든 폰에 바로 적용됩니다. 꺼진 화면은 한 번 누르면 다시 켜집니다.</p>
         <h2 style="margin-top:14px">버튼 구성 파일</h2>
         <p class="muted small">다른 PC나 동료와 버튼 구성을 주고받을 수 있습니다. 프로그램 경로는 PC마다 다를 수 있어요.</p>
         <div class="row gap">

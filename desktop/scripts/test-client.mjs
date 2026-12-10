@@ -54,6 +54,8 @@ assert((await c.next('pairFailed')).reason === 'badCode', 'wrong code is rejecte
 c.send({ type: 'pair', code });
 const { token } = await c.next('paired');
 assert(typeof token === 'string' && token.length > 20, 'pairing returns token');
+const settings = await c.next('settings');
+assert(settings.screenTimeoutMinutes === 5, 'phone settings (screen timeout 5 min) sent after pairing');
 let layout = await c.next('layout');
 assert(layout.pageId === 'home' && layout.rows === 3 && layout.cols === 5, 'home layout received');
 assert(layout.keys.some((k) => k.kind === 'page'), 'layout carries key kinds');

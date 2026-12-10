@@ -57,6 +57,7 @@ Phone                                   PC
 | `layout` | `pageId`, `pageName`, `rows`, `cols`, `canGoBack`, `pageIndex?`, `pageCount?`, `keys: WireKey[]` (폴더 안에서는 `pageIndex` 없음) |
 | `keyResult` | `pageId`, `index`, `ok`, `error?` |
 | `keys` | `pageId`, `keys: WireKey[]` — 현재 페이지의 일부 키만 교체 (실시간 키, 바뀐 것만 약 1초마다) |
+| `settings` | `screenTimeoutMinutes` — PC에서 정한 폰 화면 자동 꺼짐(-1 항상 켜짐, 0 폰 설정, N분). 인증 직후와 값이 바뀔 때 전송 |
 | `revoked` | — (폰은 저장된 토큰을 삭제) |
 | `error` | `code`, `message` (`version`, `unauthorized`, `badJson`, …) |
 | `pong` | `t?` |

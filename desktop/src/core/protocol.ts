@@ -192,5 +192,7 @@ export type ServerMessage =
   | { type: 'keys'; pageId: string; keys: WireKey[] }
   | { type: 'error'; code: string; message: string }
   | { type: 'pong'; t?: number }
+  /** Phone-side settings chosen on the PC (sent after auth and whenever they change). */
+  | { type: 'settings'; screenTimeoutMinutes: number }
   /** Device was revoked on the PC; the phone should forget its token. */
   | { type: 'revoked' };

@@ -84,6 +84,7 @@ async function snapshot() {
       openAtLogin: loginItemEnabled(),
       // Start-at-login can only be registered for installed builds.
       openAtLoginAvailable: app.isPackaged,
+      phoneScreenTimeout: cfg.phoneScreenTimeout,
     },
   };
 }
@@ -232,6 +233,13 @@ function registerIpc() {
       cfg.profile = profile;
     });
     return profile.name || path.basename(r.filePaths[0]);
+  });
+  ipcMain.handle('settings:phoneScreenTimeout', (_e, minutes: number) => {
+    const m = Number(minutes);
+    if (![-1, 0, 1, 5, 10, 30].includes(m)) throw new Error('invalid timeout');
+    deck.config.update((cfg) => {
+      cfg.phoneScreenTimeout = m;
+    });
   });
   ipcMain.handle('settings:openAtLogin', (_e, enabled: boolean) => {
     deck.config.update((cfg) => {

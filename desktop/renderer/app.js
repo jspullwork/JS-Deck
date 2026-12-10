@@ -68,6 +68,7 @@ function renderSidebar() {
   $('set-autostart-label').textContent =
     state.platform === 'win32' ? 'Windows 시작 시 자동 실행' : state.platform === 'darwin' ? '로그인 시 자동 실행' : '시작 시 자동 실행';
   $('set-autostart-note').hidden = !!state.settings?.openAtLoginAvailable;
+  if (document.activeElement !== $('set-phone-timeout')) $('set-phone-timeout').value = String(state.settings?.phoneScreenTimeout ?? 5);
 
   const list = $('devices');
   list.replaceChildren();
@@ -105,6 +106,7 @@ function renderExpiry() {
 
 $('rotate-code').onclick = () => api.rotatePairing();
 $('set-autostart').onchange = (e) => api.setOpenAtLogin(e.target.checked);
+$('set-phone-timeout').onchange = (e) => api.setPhoneScreenTimeout(Number(e.target.value));
 $('server-name').addEventListener('change', async (e) => {
   try {
     await api.renameServer(e.target.value);
