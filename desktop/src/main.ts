@@ -2,7 +2,7 @@
  * Electron entry: runs the deck server in the main process, shows a tray icon,
  * and hosts the profile editor / pairing window.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, systemPreferences, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell, systemPreferences, Tray } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DeckApp } from './core/app';
@@ -97,6 +97,16 @@ function pushState() {
   }, 50);
 }
 
+/** 30% larger than the original 1180x760, but never bigger than the screen's work area. */
+function initialWindowSize(): { width: number; height: number } {
+  const want = { width: Math.round(1180 * 1.3), height: Math.round(760 * 1.3) };
+  const area = screen.getPrimaryDisplay().workAreaSize;
+  return {
+    width: Math.min(want.width, Math.round(area.width * 0.95)),
+    height: Math.min(want.height, Math.round(area.height * 0.95)),
+  };
+}
+
 function showWindow() {
   if (win && !win.isDestroyed()) {
     win.show();
@@ -104,8 +114,7 @@ function showWindow() {
     return;
   }
   win = new BrowserWindow({
-    width: 1180,
-    height: 760,
+    ...initialWindowSize(),
     minWidth: 900,
     minHeight: 600,
     title: 'JS-Deck',
