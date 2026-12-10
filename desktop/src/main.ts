@@ -122,11 +122,14 @@ function showWindow() {
     icon: ICON_PATH,
     backgroundColor: '#15171c',
     autoHideMenuBar: true,
+    // Dev aid: screenshot runs render offscreen so they work with the monitor off / screen locked.
+    ...(process.env.JSDECK_SCREENSHOT ? { show: false } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      ...(process.env.JSDECK_SCREENSHOT ? { offscreen: true } : {}),
     },
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
