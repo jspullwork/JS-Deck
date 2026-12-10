@@ -210,25 +210,44 @@ function listShortcuts(dir: string, depth = 0, out: string[] = []): string[] {
   return out;
 }
 
-/**
- * A shortcut that runs exactly this program with these arguments (e.g. the "Chrome 앱" shortcut
- * for a Chrome web app). Its icon and name are what the user expects to see.
- */
-function findMatchingShortcut(cmd: ParsedCommand): string | null {
-  if (process.platform !== 'win32') return null;
-  const file = normPath(cmd.file);
-  const args = normArgs(cmd.args);
+interface ShortcutInfo {
+  lnk: string;
+  target: string; // normalised
+  args: string; // normalised
+  hasIcon: boolean; // the shortcut sets its own icon
+}
+
+let shortcutCache: { at: number; list: ShortcutInfo[] } | null = null;
+
+/** Every Start-menu / desktop shortcut, read once and reused for 30 s. */
+function allShortcuts(): ShortcutInfo[] {
+  if (shortcutCache && Date.now() - shortcutCache.at < 30_000) return shortcutCache.list;
+  const list: ShortcutInfo[] = [];
   for (const dir of shortcutFolders()) {
     for (const lnk of listShortcuts(dir)) {
       try {
         const link = shell.readShortcutLink(lnk);
-        if (link.target && normPath(link.target) === file && normArgs(link.args ?? '') === args) return lnk;
+        if (!link.target) continue;
+        list.push({ lnk, target: normPath(link.target), args: normArgs(link.args ?? ''), hasIcon: !!link.icon });
       } catch {
         /* unreadable shortcut */
       }
     }
   }
-  return null;
+  shortcutCache = { at: Date.now(), list };
+  return list;
+}
+
+/**
+ * A shortcut that runs exactly this program with these arguments (e.g. the "Chrome 앱" shortcut
+ * for a Chrome web app, or a desktop shortcut a tool made for its launcher .bat).
+ */
+function findMatchingShortcut(cmd: ParsedCommand, opts: { needIcon?: boolean } = {}): string | null {
+  if (process.platform !== 'win32') return null;
+  const file = normPath(cmd.file);
+  const args = normArgs(cmd.args);
+  const hit = allShortcuts().find((x) => x.target === file && x.args === args && (!opts.needIcon || x.hasIcon));
+  return hit?.lnk ?? null;
 }
 
 /**
@@ -280,6 +299,11 @@ export async function describeFile(p: string): Promise<FileKeyInfo> {
       iconSource = app.ico;
       title = app.title;
     }
+  } else if (!/\.lnk$/i.test(file)) {
+    // A plain file (e.g. a launcher .bat) that some shortcut gives a proper icon: use that icon,
+    // keep the file's own name as the title.
+    const lnk = findMatchingShortcut({ file, args: '' }, { needIcon: true });
+    if (lnk) iconSource = shortcutIconSource(lnk);
   }
   const icon = await iconFor(iconSource);
   return {
