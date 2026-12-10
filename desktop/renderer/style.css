@@ -203,3 +203,23 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 .steps:empty::after { content: '아직 단계가 없습니다'; color: var(--muted); font-size: 12px; }
 
 .grid-size { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+
+/* page picker: current page + dropdown list (drag to reorder pages) */
+.page-picker { position: relative; }
+#page-picker-btn { min-width: 150px; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; }
+#page-picker-btn .caret { color: var(--muted); font-size: 9px; transition: transform .15s; }
+#page-picker-btn.open .caret { transform: rotate(180deg); }
+.page-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 240px; max-height: 60vh; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.pm-head { font-size: 11px; color: var(--muted); padding: 6px 8px 4px; }
+.pm-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.pm-item:hover { background: var(--panel-2); }
+.pm-item.current { background: var(--panel-2); border-color: var(--accent); }
+.pm-item.dragging { opacity: .4; }
+.pm-item.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.pm-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.pm-grip { color: var(--muted); cursor: grab; width: 16px; text-align: center; }
+.pm-item.folder .pm-grip { cursor: pointer; }
+.pm-num { color: var(--muted); font-variant-numeric: tabular-nums; width: 14px; }
+.pm-name { flex: 1; }
+.pm-tag { font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }

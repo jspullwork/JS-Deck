@@ -132,23 +132,9 @@ function pageOrder() {
 
 function renderToolbar() {
   const order = pageOrder();
-  const sel = $('page-select');
-  const opt = (p, label) => {
-    const o = document.createElement('option');
-    o.value = p.id;
-    o.textContent = label;
-    return o;
-  };
-  const pagesGroup = document.createElement('optgroup');
-  pagesGroup.label = '페이지 (폰에서 넘겨 보기)';
-  order.forEach((id, i) => pagesGroup.append(opt(draft.pages[id], `${i + 1}. ${draft.pages[id].name}`)));
-  const folders = Object.values(draft.pages).filter((p) => !order.includes(p.id));
-  const folderGroup = document.createElement('optgroup');
-  folderGroup.label = '폴더 (키로 열기)';
-  folders.forEach((p) => folderGroup.append(opt(p, `📁 ${p.name}`)));
-  sel.replaceChildren(pagesGroup, ...(folders.length ? [folderGroup] : []));
-  sel.value = pageId;
   const pos = order.indexOf(pageId);
+  $('page-picker-label').textContent = pos >= 0 ? `${pos + 1}. ${draft.pages[pageId].name}` : `📁 ${draft.pages[pageId].name}`;
+  if (!$('page-menu').hidden) renderPageMenu();
   $('page-left').disabled = pos <= 0;
   $('page-right').disabled = pos < 0 || pos >= order.length - 1;
   $('page-delete').disabled = pageId === draft.homePageId;
@@ -358,11 +344,12 @@ function swapKeys(a, b) {
   scheduleSave();
 }
 
-$('page-select').onchange = (e) => {
-  pageId = e.target.value;
+function showPage(id) {
+  if (!draft.pages[id] || id === pageId) return;
+  pageId = id;
   selected = null;
   renderAll();
-};
+}
 
 function newPageId(name) {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
@@ -390,18 +377,105 @@ function addTopPage(name) {
   return id;
 }
 
-function movePage(delta) {
+/** ◀ ▶ browse the pages in phone order (folders aren't part of that order). */
+function stepPage(delta) {
   const order = pageOrder();
   const i = order.indexOf(pageId);
-  const j = i + delta;
-  if (i < 0 || j < 0 || j >= order.length) return;
-  [order[i], order[j]] = [order[j], order[i]];
-  draft.pageOrder = order;
+  if (i >= 0 && order[i + delta]) showPage(order[i + delta]);
+}
+$('page-left').onclick = () => stepPage(-1);
+$('page-right').onclick = () => stepPage(1);
+
+// ---------------- page menu: click to open, drag to reorder ----------------
+
+function closePageMenu() {
+  $('page-menu').hidden = true;
+  $('page-picker-btn').classList.remove('open');
+}
+
+function renderPageMenu() {
+  const menu = $('page-menu');
+  const order = pageOrder();
+  const folders = Object.values(draft.pages).filter((p) => !order.includes(p.id));
+  menu.replaceChildren();
+  menu.append(el('div', { className: 'pm-head', textContent: '페이지 · 끌어서 순서 변경' }));
+  order.forEach((id, i) => {
+    const item = el('div', { className: 'pm-item' + (id === pageId ? ' current' : ''), draggable: true }, [
+      el('span', { className: 'pm-grip', textContent: '⋮⋮' }),
+      el('span', { className: 'pm-num', textContent: String(i + 1) }),
+      el('span', { className: 'pm-name', textContent: draft.pages[id].name }),
+      ...(id === draft.homePageId ? [el('span', { className: 'pm-tag', textContent: '홈' })] : []),
+    ]);
+    item.onclick = () => {
+      closePageMenu();
+      showPage(id);
+    };
+    item.ondragstart = (e) => {
+      e.dataTransfer.setData('application/x-jsdeck-page', id);
+      e.dataTransfer.effectAllowed = 'move';
+      item.classList.add('dragging');
+    };
+    item.ondragend = () => item.classList.remove('dragging');
+    item.ondragover = (e) => {
+      if (!e.dataTransfer.types.includes('application/x-jsdeck-page')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const after = e.offsetY > item.offsetHeight / 2;
+      item.classList.toggle('drop-before', !after);
+      item.classList.toggle('drop-after', after);
+    };
+    item.ondragleave = () => item.classList.remove('drop-before', 'drop-after');
+    item.ondrop = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const after = item.classList.contains('drop-after');
+      item.classList.remove('drop-before', 'drop-after');
+      const moved = e.dataTransfer.getData('application/x-jsdeck-page');
+      if (!moved || moved === id) return;
+      reorderPage(moved, id, after);
+    };
+    menu.append(item);
+  });
+  if (folders.length) {
+    menu.append(el('div', { className: 'pm-head', textContent: '폴더 · 키로 여는 화면' }));
+    for (const p of folders) {
+      const item = el('div', { className: 'pm-item folder' + (p.id === pageId ? ' current' : '') }, [
+        el('span', { className: 'pm-grip', textContent: '📁' }),
+        el('span', { className: 'pm-name', textContent: p.name }),
+      ]);
+      item.onclick = () => {
+        closePageMenu();
+        showPage(p.id);
+      };
+      menu.append(item);
+    }
+  }
+}
+
+/** Moves page `moved` before (or after) page `target` in the phone's page order. */
+function reorderPage(moved, target, after) {
+  const next = pageOrder().filter((x) => x !== moved);
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, moved);
+  draft.pageOrder = next;
   renderToolbar();
+  renderPageMenu();
   scheduleSave();
 }
-$('page-left').onclick = () => movePage(-1);
-$('page-right').onclick = () => movePage(1);
+
+$('page-picker-btn').onclick = (e) => {
+  e.stopPropagation();
+  const menu = $('page-menu');
+  if (menu.hidden) {
+    renderPageMenu();
+    menu.hidden = false;
+    $('page-picker-btn').classList.add('open');
+  } else closePageMenu();
+};
+$('page-menu').addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', closePageMenu);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePageMenu();
+});
 
 // window.prompt() is not available in Electron, so use a tiny inline dialog.
 function ask(message, initial = '') {

@@ -67,11 +67,12 @@
 
     <main class="main">
       <div class="toolbar">
-        <label>페이지
-          <select id="page-select"></select>
-        </label>
-        <button id="page-left" title="페이지 순서를 앞으로">◀</button>
-        <button id="page-right" title="페이지 순서를 뒤로">▶</button>
+        <button id="page-left" title="이전 페이지 보기">◀</button>
+        <div class="page-picker">
+          <button type="button" id="page-picker-btn" title="페이지 목록 (끌어서 순서 변경)"><span id="page-picker-label"></span><span class="caret">▼</span></button>
+          <div id="page-menu" class="page-menu" hidden></div>
+        </div>
+        <button id="page-right" title="다음 페이지 보기">▶</button>
         <button id="page-add" title="폰에서 넘겨 볼 수 있는 페이지를 추가합니다">+ 페이지</button>
         <button id="page-rename">이름 변경</button>
         <button id="page-delete" class="danger">삭제</button>
