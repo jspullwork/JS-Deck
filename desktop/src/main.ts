@@ -7,7 +7,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DeckApp } from './core/app';
 import { lanAddresses } from './core/net';
-import type { Profile } from './core/protocol';
+import type { Profile, ProfileFile } from './core/protocol';
+import { validateProfile } from './core/config';
 import { describeFile, describeUrl } from './fileinfo';
 
 /** Launched by the OS at login: start quietly in the tray. */
@@ -187,6 +188,42 @@ function registerIpc() {
   // A file dropped from Explorer/Finder, or a URL dragged from a browser.
   ipcMain.handle('file:describe', (_e, p: string) => describeFile(String(p)));
   ipcMain.handle('url:describe', (_e, url: string) => describeUrl(String(url)));
+  ipcMain.handle('profile:export', async () => {
+    const profile = deck.config.get().profile;
+    const safeName = profile.name.replace(/[\\/:*?"<>|]+/g, '_');
+    const r = await dialog.showSaveDialog(win!, {
+      defaultPath: path.join(app.getPath('documents'), `JS-Deck-${safeName}.jsdeck.json`),
+      filters: [{ name: 'JS-Deck 프로필', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    const file: ProfileFile = { format: 'jsdeck-profile', version: 1, exportedAt: new Date().toISOString(), profile };
+    fs.writeFileSync(r.filePath, JSON.stringify(file, null, 2));
+    return r.filePath;
+  });
+  ipcMain.handle('profile:import', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      properties: ['openFile'],
+      filters: [{ name: 'JS-Deck 프로필', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let data: any;
+    try {
+      data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+    } catch {
+      throw new Error('JSON 파일이 아닙니다');
+    }
+    // Accept our export format, or a bare profile object.
+    const profile: Profile = data?.format === 'jsdeck-profile' ? data.profile : data;
+    try {
+      validateProfile(profile);
+    } catch (e: any) {
+      throw new Error(`JS-Deck 프로필 파일이 아니거나 손상되었습니다 (${e?.message ?? e})`);
+    }
+    deck.config.update((cfg) => {
+      cfg.profile = profile;
+    });
+    return profile.name || path.basename(r.filePaths[0]);
+  });
   ipcMain.handle('settings:openAtLogin', (_e, enabled: boolean) => {
     deck.config.update((cfg) => {
       cfg.openAtLogin = !!enabled;
@@ -195,7 +232,7 @@ function registerIpc() {
   });
   ipcMain.handle('action:test', async (_e, action) => {
     const { ActionRunner } = await import('./core/actions');
-    await new ActionRunner(deck.input, electronOpener).run(action, { goToPage() {}, goBack() {} });
+    await new ActionRunner(deck.input, electronOpener).run(action, { goToPage() {}, goBack() {}, stepPage() {} });
   });
 }
 

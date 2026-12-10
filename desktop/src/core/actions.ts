@@ -22,6 +22,8 @@ export const spawnOpener: Opener = async (target) => {
 export interface NavigationTarget {
   goToPage(pageId: string): void;
   goBack(): void;
+  /** Move among top-level pages: +1 next, -1 previous. */
+  stepPage(delta: 1 | -1): void;
 }
 
 const MAX_MULTI_DEPTH = 4;
@@ -50,6 +52,10 @@ export class ActionRunner {
         return nav.goToPage(action.pageId);
       case 'back':
         return nav.goBack();
+      case 'pageNext':
+        return nav.stepPage(1);
+      case 'pagePrev':
+        return nav.stepPage(-1);
       case 'delay':
         await sleep(Math.max(0, Math.min(Number(action.ms) || 0, 60_000)));
         return;

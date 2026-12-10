@@ -1,11 +1,12 @@
 import * as http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { WebSocketServer, WebSocket, RawData } from 'ws';
-import { ConfigStore } from './config';
+import { ConfigStore, pageOrderOf } from './config';
 import { PairingManager, hashToken, newToken, tokenMatches } from './pairing';
 import { ActionRunner, NavigationTarget } from './actions';
 import {
   ClientMessage,
+  KeyAction,
   KeyConfig,
   PROTOCOL_VERSION,
   Page,
@@ -64,6 +65,20 @@ class Session implements NavigationTarget {
     this.server.sendLayout(this);
   }
 
+  /** Flips among top-level pages. From inside a folder it moves relative to the folder's root page. */
+  stepPage(delta: 1 | -1): void {
+    const order = pageOrderOf(this.server.config.get().profile);
+    let i = order.indexOf(this.pageId);
+    if (i < 0) i = Math.max(0, order.indexOf(this.pageStack[0]));
+    const next = i + delta;
+    if (next < 0 || next >= order.length) {
+      this.server.sendLayout(this); // at the edge: nothing to do, but resync the phone
+      return;
+    }
+    this.pageStack = [order[next]];
+    this.server.sendLayout(this);
+  }
+
   info(): SessionInfo {
     return {
       deviceId: this.deviceId,
@@ -75,17 +90,26 @@ class Session implements NavigationTarget {
   }
 }
 
-function toWireKey(index: number, k: KeyConfig): WireKey {
+function toWireKey(index: number, k: KeyConfig, toggled: boolean): WireKey {
+  const s = toggled && k.toggle ? k.toggle : undefined;
+  // In the second state, an explicitly set icon or image replaces both of the first state's.
+  const ownVisual = s && (s.icon || s.image);
   return {
     index,
-    title: k.title,
-    icon: k.icon,
-    image: k.image,
-    color: k.color,
-    textColor: k.textColor,
-    kind: k.action.type,
+    title: s?.title ?? k.title,
+    icon: ownVisual ? s!.icon : k.icon,
+    image: ownVisual ? s!.image : k.image,
+    color: s?.color ?? k.color,
+    textColor: s?.textColor ?? k.textColor,
+    kind: (s?.action ?? k.action).type,
+    titlePosition: k.titlePosition,
+    titleSize: k.titleSize,
+    hasLong: !!k.longAction || undefined,
+    toggled: k.toggle ? toggled : undefined,
   };
 }
+
+const keyId = (pageId: string, index: number) => `${pageId}/${index}`;
 
 /**
  * WebSocket server the phones connect to.
@@ -182,9 +206,11 @@ export class DeckServer extends EventEmitter {
     const page: Page | undefined = profile.pages[s.pageId];
     if (!page) return;
     const keys: WireKey[] = Object.entries(page.keys)
-      .map(([i, k]) => toWireKey(Number(i), k))
+      .map(([i, k]) => toWireKey(Number(i), k, this.isToggled(page.id, Number(i))))
       .filter((k) => k.index < profile.rows * profile.cols)
       .sort((a, b) => a.index - b.index);
+    const order = pageOrderOf(profile);
+    const pageIndex = order.indexOf(page.id);
     s.send({
       type: 'layout',
       pageId: page.id,
@@ -192,8 +218,22 @@ export class DeckServer extends EventEmitter {
       rows: profile.rows,
       cols: profile.cols,
       canGoBack: s.pageStack.length > 1,
+      ...(pageIndex >= 0 ? { pageIndex, pageCount: order.length } : {}),
       keys,
     });
+  }
+
+  // ----- toggle keys: state is shared by every phone (it mirrors something on the PC) -----
+
+  private readonly toggleStates = new Map<string, boolean>();
+
+  private isToggled(pageId: string, index: number): boolean {
+    return this.toggleStates.get(keyId(pageId, index)) ?? false;
+  }
+
+  private flipToggle(pageId: string, index: number): void {
+    this.toggleStates.set(keyId(pageId, index), !this.isToggled(pageId, index));
+    for (const s of this.sessions) if (s.authed && s.pageId === pageId) this.sendLayout(s);
   }
 
   private onConfigChange(): void {
@@ -209,9 +249,9 @@ export class DeckServer extends EventEmitter {
         continue;
       }
       if (!profileChanged) continue;
-      // Drop pages that no longer exist from the navigation stack.
+      // Drop pages that no longer exist from the navigation stack; the root must be a top-level page.
       s.pageStack = s.pageStack.filter((id) => profile.pages[id]);
-      if (s.pageStack.length === 0 || s.pageStack[0] !== profile.homePageId) {
+      if (s.pageStack.length === 0 || !pageOrderOf(profile).includes(s.pageStack[0])) {
         s.pageStack.unshift(profile.homePageId);
       }
       this.sendLayout(s);
@@ -316,7 +356,12 @@ export class DeckServer extends EventEmitter {
     }
 
     if (msg.type === 'press') {
-      this.onPress(s, msg.pageId, msg.index);
+      this.onPress(s, msg.pageId, msg.index, msg.long === true);
+      return;
+    }
+
+    if (msg.type === 'navigate') {
+      if (msg.dir === 'next' || msg.dir === 'prev') s.stepPage(msg.dir === 'next' ? 1 : -1);
       return;
     }
 
@@ -344,7 +389,7 @@ export class DeckServer extends EventEmitter {
     this.emit('sessions', this.sessionList());
   }
 
-  private onPress(s: Session, pageId: string, index: number): void {
+  private onPress(s: Session, pageId: string, index: number, long: boolean): void {
     const { profile } = this.config.get();
     // Ignore presses from a stale layout (the page changed under the user's finger).
     if (pageId !== s.pageId) {
@@ -353,18 +398,27 @@ export class DeckServer extends EventEmitter {
     }
     const key = profile.pages[pageId]?.keys[String(index)];
     if (!key) return;
+    // Long press runs the long action and leaves toggle state alone.
+    const isToggle = !!key.toggle && !(long && key.longAction);
+    let action: KeyAction;
+    if (long && key.longAction) action = key.longAction;
+    else if (key.toggle && this.isToggled(pageId, index)) action = key.toggle.action;
+    else action = key.action;
+
     s.queue = s.queue.then(async () => {
       let ok = true;
       let error: string | undefined;
       try {
-        await this.runner.run(key.action, s);
+        await this.runner.run(action, s);
       } catch (e: any) {
         ok = false;
         error = e?.message ?? String(e);
-        console.warn(`[action] ${pageId}/${index} failed:`, error);
+        console.warn(`[action] ${pageId}/${index}${long ? ' (long)' : ''} failed:`, error);
       }
       s.send({ type: 'keyResult', pageId, index, ok, error });
-      this.emit('press', { deviceId: s.deviceId, pageId, index, ok, error });
+      // Flip only when the action worked, so the key keeps matching the PC's real state.
+      if (ok && isToggle) this.flipToggle(pageId, index);
+      this.emit('press', { deviceId: s.deviceId, pageId, index, long, ok, error });
     });
   }
 

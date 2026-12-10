@@ -19,7 +19,8 @@ class DeckScreen extends StatefulWidget {
 
 class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   DeckConnection get conn => services.connection;
-  final Map<int, int> _errorTicks = {};
+  final Map<int, int> _feedbackTicks = {};
+  final Map<int, bool> _feedbackOk = {};
   bool _pairDialogOpen = false;
 
   @override
@@ -59,7 +60,12 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   void _onFlash() {
     final f = conn.flashes.value;
     if (f == null) return;
-    setState(() => _errorTicks[f.index] = (_errorTicks[f.index] ?? 0) + 1);
+    // Navigation keys already show their effect (the page changes); no check mark for them.
+    if (f.ok && (conn.layout?.keys[f.index]?.isNavigation ?? true)) return;
+    setState(() {
+      _feedbackTicks[f.index] = (_feedbackTicks[f.index] ?? 0) + 1;
+      _feedbackOk[f.index] = f.ok;
+    });
     if (f.error != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -126,6 +132,8 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
               children: [
                 if (layout != null) Positioned.fill(child: _grid(layout)),
                 Positioned(top: 4, left: 4, child: _topBar(layout)),
+                if (layout != null && _hasPages(layout))
+                  Positioned(left: 0, right: 0, bottom: 0, height: _pageBarHeight, child: _pageBar(layout)),
                 if (conn.status != ConnStatus.connected) Positioned.fill(child: _overlay()),
               ],
             );
@@ -165,24 +173,61 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     );
   }
 
+  static const double _pageBarHeight = 40;
+
+  bool _hasPages(DeckLayout l) => l.pageIndex != null && (l.pageCount ?? 0) > 1;
+
+  /// ‹ ● ○ ○ › — tap the arrows (or a dot's side) to flip pages. No swipe on the grid:
+  /// keys fire on touch-down, so a swipe would press whatever key it started on.
+  Widget _pageBar(DeckLayout l) {
+    final i = l.pageIndex!;
+    final n = l.pageCount!;
+    Widget arrow(IconData icon, bool enabled, bool next) => IconButton(
+          onPressed: enabled ? () => conn.navigate(next: next) : null,
+          icon: Icon(icon),
+          color: Colors.white70,
+          disabledColor: Colors.white12,
+          iconSize: 28,
+          tooltip: next ? '다음 페이지' : '이전 페이지',
+        );
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        arrow(Icons.chevron_left, i > 0, false),
+        for (var p = 0; p < n; p++)
+          Container(
+            width: 8,
+            height: 8,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: p == i ? Colors.white : Colors.white24,
+            ),
+          ),
+        arrow(Icons.chevron_right, i < n - 1, true),
+      ],
+    );
+  }
+
   /// Lays the grid out to fill the screen. In portrait a wide deck is transposed
   /// (columns become rows) so keys stay large, the way phones are usually held.
   Widget _grid(DeckLayout layout) {
     return LayoutBuilder(builder: (context, box) {
       const pad = 12.0;
       const topInset = 28.0; // room for the top bar
+      final bottomInset = _hasPages(layout) ? _pageBarHeight : 0.0;
       final portrait = box.maxHeight > box.maxWidth;
       final transpose = portrait && layout.cols > layout.rows;
       final rows = transpose ? layout.cols : layout.rows;
       final cols = transpose ? layout.rows : layout.cols;
       final availW = box.maxWidth - pad * 2;
-      final availH = box.maxHeight - pad * 2 - topInset;
+      final availH = box.maxHeight - pad * 2 - topInset - bottomInset;
       // gap = 10% of key size: size*cols + 0.1*size*(cols-1) = avail
       final size = min(availW / (cols + 0.1 * (cols - 1)), availH / (rows + 0.1 * (rows - 1)));
       final gap = size * 0.1;
 
       return Padding(
-        padding: const EdgeInsets.only(top: topInset),
+        padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -213,9 +258,10 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
       key: ValueKey('${layout.pageId}/$index'),
       data: layout.keys[index],
       size: size,
-      errorTick: _errorTicks[index] ?? 0,
-      onPress: () {
-        if (layout.keys[index] != null) conn.press(index);
+      feedbackTick: _feedbackTicks[index] ?? 0,
+      feedbackOk: _feedbackOk[index] ?? true,
+      onPress: ({required bool long}) {
+        if (layout.keys[index] != null) conn.press(index, long: long);
       },
     );
   }

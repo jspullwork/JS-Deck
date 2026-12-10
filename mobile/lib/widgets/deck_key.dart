@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -11,15 +13,28 @@ Color parseHex(String? hex, Color fallback) {
   return v == null ? fallback : Color(0xFF000000 | v);
 }
 
-/// One button on the deck. Fires on touch-down for the lowest latency, like a physical key.
+/// One button on the deck.
+///
+/// Keys without a long-press action fire on touch-down for the lowest latency, like a
+/// physical key. Keys with one wait: release before [longPressDuration] = press,
+/// holding past it = long press.
 class DeckKey extends StatefulWidget {
   final WireKey? data;
   final double size;
-  final VoidCallback onPress;
-  /// Bumped by the parent when the PC reports this key's action failed.
-  final int errorTick;
+  final void Function({required bool long}) onPress;
 
-  const DeckKey({super.key, required this.data, required this.size, required this.onPress, this.errorTick = 0});
+  /// Bumped by the parent when the PC reports a result for this key.
+  final int feedbackTick;
+  final bool feedbackOk;
+
+  const DeckKey({
+    super.key,
+    required this.data,
+    required this.size,
+    required this.onPress,
+    this.feedbackTick = 0,
+    this.feedbackOk = true,
+  });
 
   @override
   State<DeckKey> createState() => _DeckKeyState();
@@ -29,7 +44,9 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   bool _down = false;
   Uint8List? _imageBytes;
   String? _imageSrc;
-  late final AnimationController _error =
+  Timer? _longTimer;
+  bool _longFired = false;
+  late final AnimationController _feedback =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
 
   @override
@@ -42,7 +59,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   void didUpdateWidget(DeckKey old) {
     super.didUpdateWidget(old);
     if (widget.data?.image != _imageSrc) _decodeImage();
-    if (widget.errorTick != old.errorTick) _error.forward(from: 0);
+    if (widget.feedbackTick != old.feedbackTick) _feedback.forward(from: 0);
   }
 
   void _decodeImage() {
@@ -52,8 +69,33 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
-    _error.dispose();
+    _longTimer?.cancel();
+    _feedback.dispose();
     super.dispose();
+  }
+
+  void _onDown() {
+    setState(() => _down = true);
+    HapticFeedback.lightImpact();
+    if (widget.data?.hasLong == true) {
+      _longFired = false;
+      _longTimer?.cancel();
+      _longTimer = Timer(longPressDuration, () {
+        _longFired = true;
+        HapticFeedback.mediumImpact();
+        widget.onPress(long: true);
+      });
+    } else {
+      widget.onPress(long: false);
+    }
+  }
+
+  void _onUp({required bool cancelled}) {
+    setState(() => _down = false);
+    if (widget.data?.hasLong == true) {
+      _longTimer?.cancel();
+      if (!_longFired && !cancelled) widget.onPress(long: false);
+    }
   }
 
   @override
@@ -72,66 +114,108 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
 
     final bg = parseHex(d.color, const Color(0xFF262A33));
     final fg = parseHex(d.textColor, Colors.white);
-    final hasTitle = (d.title ?? '').isNotEmpty;
+    final hasTitle = (d.title ?? '').isNotEmpty && d.titlePosition != 'hidden';
     final hasIcon = (d.icon ?? '').isNotEmpty;
+    final hasImage = _imageBytes != null;
+    final titleScale = switch (d.titleSize) { 'small' => 0.10, 'large' => 0.17, _ => 0.13 };
+
+    Widget title() => Text(
+          d.title!,
+          maxLines: hasIcon || hasImage ? 1 : 3,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: fg,
+            fontSize: s * (hasIcon || hasImage ? titleScale : titleScale + 0.03),
+            fontWeight: FontWeight.w600,
+            shadows: hasImage ? const [Shadow(blurRadius: 3)] : null,
+          ),
+        );
+
+    final iconWidget = !hasImage && hasIcon
+        ? Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(d.icon!, style: TextStyle(fontSize: s * 0.40, height: 1.1)),
+            ),
+          )
+        : null;
+
+    // Title over an image sits at the edge; over an emoji it is laid out in a column.
+    final Widget body;
+    if (hasImage) {
+      body = hasTitle
+          ? Align(
+              alignment: switch (d.titlePosition) {
+                'top' => Alignment.topCenter,
+                'middle' => Alignment.center,
+                _ => Alignment.bottomCenter,
+              },
+              child: title(),
+            )
+          : const SizedBox.shrink();
+    } else {
+      final children = <Widget>[
+        if (hasTitle && d.titlePosition == 'top') title(),
+        ?iconWidget,
+        if (hasTitle && d.titlePosition != 'top') title(),
+      ];
+      body = Column(
+        mainAxisAlignment: d.titlePosition == 'middle' && !hasIcon
+            ? MainAxisAlignment.center
+            : (hasIcon ? MainAxisAlignment.center : MainAxisAlignment.end),
+        children: children,
+      );
+    }
 
     final content = Stack(
       fit: StackFit.expand,
       children: [
-        if (_imageBytes != null) Image.memory(_imageBytes!, fit: BoxFit.cover, gaplessPlayback: true),
-        Padding(
-          padding: EdgeInsets.all(s * 0.06),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (_imageBytes == null && hasIcon)
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(d.icon!, style: TextStyle(fontSize: s * 0.40, height: 1.1)),
-                  ),
-                ),
-              if (_imageBytes != null && hasTitle) const Spacer(),
-              if (hasTitle)
-                Text(
-                  d.title!,
-                  maxLines: hasIcon || _imageBytes != null ? 1 : 3,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: s * (hasIcon ? 0.13 : 0.16),
-                    fontWeight: FontWeight.w600,
-                    shadows: _imageBytes != null ? const [Shadow(blurRadius: 3)] : null,
-                  ),
-                ),
-            ],
-          ),
-        ),
+        if (hasImage) Image.memory(_imageBytes!, fit: BoxFit.cover, gaplessPlayback: true),
+        Padding(padding: EdgeInsets.all(s * 0.06), child: body),
         if (d.kind == 'page')
           Positioned(
             top: s * 0.05,
             right: s * 0.07,
             child: Icon(Icons.folder, size: s * 0.13, color: fg.withValues(alpha: 0.7)),
           ),
+        if (d.hasLong)
+          Positioned(
+            bottom: s * 0.05,
+            right: s * 0.07,
+            child: Icon(Icons.more_horiz, size: s * 0.12, color: fg.withValues(alpha: 0.55)),
+          ),
+        // Success check mark, fading out.
+        AnimatedBuilder(
+          animation: _feedback,
+          builder: (context, _) {
+            if (!widget.feedbackOk || !_feedback.isAnimating) return const SizedBox.shrink();
+            return Center(
+              child: Opacity(
+                opacity: (1 - _feedback.value).clamp(0, 1),
+                child: Container(
+                  padding: EdgeInsets.all(s * 0.06),
+                  decoration: const BoxDecoration(color: Color(0xCC1F8A5B), shape: BoxShape.circle),
+                  child: Icon(Icons.check, size: s * 0.28, color: Colors.white),
+                ),
+              ),
+            );
+          },
+        ),
       ],
     );
 
     return Listener(
-      onPointerDown: (_) {
-        setState(() => _down = true);
-        HapticFeedback.lightImpact();
-        widget.onPress();
-      },
-      onPointerUp: (_) => setState(() => _down = false),
-      onPointerCancel: (_) => setState(() => _down = false),
+      onPointerDown: (_) => _onDown(),
+      onPointerUp: (_) => _onUp(cancelled: false),
+      onPointerCancel: (_) => _onUp(cancelled: true),
       child: AnimatedScale(
         scale: _down ? 0.92 : 1,
         duration: const Duration(milliseconds: 70),
         child: AnimatedBuilder(
-          animation: _error,
+          animation: _feedback,
           builder: (context, child) {
-            final t = _error.isAnimating ? 1 - _error.value : 0.0;
+            final t = !widget.feedbackOk && _feedback.isAnimating ? 1 - _feedback.value : 0.0;
             return Container(
               width: s,
               height: s,

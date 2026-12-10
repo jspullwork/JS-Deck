@@ -24,6 +24,9 @@ export type KeyAction =
   | { type: 'page'; pageId: string }
   /** Navigate back to the previous page. */
   | { type: 'back' }
+  /** Move to the next / previous top-level page (Profile.pageOrder). */
+  | { type: 'pageNext' }
+  | { type: 'pagePrev' }
   /** Wait before the next step (used inside multi actions). */
   | { type: 'delay'; ms: number }
   /**
@@ -42,8 +45,35 @@ export interface KeyConfig {
   color?: string;
   /** Title color, #RRGGBB */
   textColor?: string;
+  /** Where the title is drawn. Default: bottom. */
+  titlePosition?: TitlePosition;
+  /** Default: medium. */
+  titleSize?: TitleSize;
   action: KeyAction;
+  /** Runs instead of `action` when the key is held for LONG_PRESS_MS. */
+  longAction?: KeyAction;
+  /**
+   * Makes this a two-state key. State 0 uses the fields above; state 1 uses these
+   * (missing appearance fields fall back to state 0). Each press runs the current
+   * state's action, then flips the state.
+   */
+  toggle?: ToggleState;
 }
+
+export type TitlePosition = 'top' | 'middle' | 'bottom' | 'hidden';
+export type TitleSize = 'small' | 'medium' | 'large';
+
+export interface ToggleState {
+  action: KeyAction;
+  title?: string;
+  icon?: string;
+  image?: string;
+  color?: string;
+  textColor?: string;
+}
+
+/** How long a key must be held to count as a long press (phone side). */
+export const LONG_PRESS_MS = 500;
 
 export interface Page {
   id: string;
@@ -58,7 +88,20 @@ export interface Profile {
   rows: number;
   cols: number;
   homePageId: string;
+  /**
+   * Top-level pages the phone can flip through, in order. Pages not listed here are
+   * folders, reachable only through a `page` key. Missing = [homePageId].
+   */
+  pageOrder?: string[];
   pages: Record<string, Page>;
+}
+
+/** File format for profile import/export. */
+export interface ProfileFile {
+  format: 'jsdeck-profile';
+  version: 1;
+  exportedAt: string;
+  profile: Profile;
 }
 
 export interface PairedDevice {
@@ -81,14 +124,22 @@ export interface WireKey {
   image?: string;
   color?: string;
   textColor?: string;
-  /** Action type, so the phone can e.g. show a folder hint. */
+  /** Action type of the current state, so the phone can e.g. show a folder hint. */
   kind: KeyAction['type'];
+  titlePosition?: TitlePosition;
+  titleSize?: TitleSize;
+  /** The key has a long-press action: the phone must wait to tell short from long. */
+  hasLong?: boolean;
+  /** Toggle key currently in its second state. */
+  toggled?: boolean;
 }
 
 export type ClientMessage =
   | { type: 'hello'; v: number; deviceId: string; deviceName: string; platform: string; token?: string }
   | { type: 'pair'; code: string }
-  | { type: 'press'; pageId: string; index: number }
+  | { type: 'press'; pageId: string; index: number; long?: boolean }
+  /** Flip between top-level pages (page indicator on the phone). */
+  | { type: 'navigate'; dir: 'next' | 'prev' }
   | { type: 'ping'; t?: number };
 
 export type ServerMessage =
@@ -102,6 +153,9 @@ export type ServerMessage =
       rows: number;
       cols: number;
       canGoBack: boolean;
+      /** Position among top-level pages; absent inside a folder. */
+      pageIndex?: number;
+      pageCount?: number;
       keys: WireKey[];
     }
   | { type: 'keyResult'; pageId: string; index: number; ok: boolean; error?: string }

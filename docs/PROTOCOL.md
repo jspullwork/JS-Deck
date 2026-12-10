@@ -43,7 +43,8 @@ Phone                                   PC
 |---|---|---|
 | `hello` | `v`, `deviceId`, `deviceName`, `platform`, `token?` | 첫 메시지 |
 | `pair` | `code` | 6자리 숫자 |
-| `press` | `pageId`, `index` | index는 행 우선(row-major) 0부터 |
+| `press` | `pageId`, `index`, `long?` | index는 행 우선(row-major) 0부터. `long: true`면 길게 누르기 동작 실행 |
+| `navigate` | `dir`: `next` \| `prev` | 최상위 페이지 넘기기 (폰의 ‹ › 막대) |
 | `ping` | `t?` | `pong`으로 같은 `t`를 돌려줌 |
 
 ### Server → Client
@@ -53,14 +54,22 @@ Phone                                   PC
 | `welcome` | `v`, `serverId`, `serverName`, `authed` |
 | `paired` | `token` |
 | `pairFailed` | `reason`: `badCode` \| `expired` \| `tooManyAttempts` |
-| `layout` | `pageId`, `pageName`, `rows`, `cols`, `canGoBack`, `keys: WireKey[]` |
+| `layout` | `pageId`, `pageName`, `rows`, `cols`, `canGoBack`, `pageIndex?`, `pageCount?`, `keys: WireKey[]` (폴더 안에서는 `pageIndex` 없음) |
 | `keyResult` | `pageId`, `index`, `ok`, `error?` |
 | `revoked` | — (폰은 저장된 토큰을 삭제) |
 | `error` | `code`, `message` (`version`, `unauthorized`, `badJson`, …) |
 | `pong` | `t?` |
 
-`WireKey` = `{ index, title?, icon?, image?(data URL), color?, textColor?, kind }`
-`kind`는 액션 종류(`hotkey`, `page` 등)이며, 폴더 표시 같은 UI 힌트로만 씁니다.
+`WireKey` = `{ index, title?, icon?, image?(data URL), color?, textColor?, kind, titlePosition?, titleSize?, hasLong?, toggled? }`
+- `kind`: 현재 상태의 액션 종류(`hotkey`, `page` 등). 폴더 표시 같은 UI 힌트로만 씁니다.
+- `hasLong`: 길게 누르기 동작이 있는 키. 폰은 이 키에 한해 0.5초를 기다려 짧게/길게를 구분합니다. 나머지 키는 손가락이 닿는 순간 바로 `press`를 보냅니다.
+- `toggled`: 토글 키의 현재 상태. 토글 상태는 서버가 들고 있고, 모든 폰이 공유합니다. 액션이 성공했을 때만 상태가 바뀌고, 해당 페이지를 보고 있는 모든 폰에 `layout`을 다시 보냅니다.
+- `keyResult`는 성공·실패 모두 옵니다. 폰은 성공 시 ✓, 실패 시 빨간 테두리를 잠깐 표시합니다. `pageId`가 현재 화면과 다르면(페이지를 이동시킨 키) 무시합니다.
+
+## 페이지와 폴더
+- **페이지**: `Profile.pageOrder`에 있는 최상위 화면. 폰 아래쪽 ‹ ● ○ › 막대나 `pageNext`/`pagePrev` 키로 넘깁니다.
+- **폴더**: `pageOrder`에 없는 화면. `page` 키로 들어가고 `back` 키로 나옵니다.
+- 화면을 밀어서(스와이프) 넘기는 방식은 지원하지 않습니다. 키가 손가락이 닿는 순간 실행되는 구조라, 밀다가 키가 눌리는 사고가 나기 때문입니다.
 
 ## Close codes
 

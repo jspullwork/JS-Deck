@@ -35,12 +35,13 @@ class ConnectTarget {
   const ConnectTarget({this.serverId, required this.name, required this.hosts, required this.port, this.pairCode});
 }
 
-/// A key press that failed on the PC, so the UI can flash the key.
+/// Result of a key press on the PC, so the UI can show a check mark or flash the key red.
 class KeyFlash {
   final int index;
+  final bool ok;
   final String? error;
   final DateTime at = DateTime.now();
-  KeyFlash(this.index, this.error);
+  KeyFlash(this.index, {required this.ok, this.error});
 }
 
 /// Owns the WebSocket to one PC: handshake, pairing, layout updates, presses and auto-reconnect.
@@ -117,10 +118,16 @@ class DeckConnection extends ChangeNotifier {
     _send({'type': 'pair', 'code': code.trim()});
   }
 
-  void press(int index) {
+  void press(int index, {bool long = false}) {
     final l = layout;
     if (l == null || status != ConnStatus.connected) return;
-    _send({'type': 'press', 'pageId': l.pageId, 'index': index});
+    _send({'type': 'press', 'pageId': l.pageId, 'index': index, if (long) 'long': true});
+  }
+
+  /// Flip to the next / previous top-level page.
+  void navigate({required bool next}) {
+    if (status != ConnStatus.connected) return;
+    _send({'type': 'navigate', 'dir': next ? 'next' : 'prev'});
   }
 
   // ---------------------------------------------------------------------------
@@ -215,7 +222,10 @@ class DeckConnection extends ChangeNotifier {
         _attempt = 0;
         _set(ConnStatus.connected);
       case 'keyResult':
-        if (m['ok'] != true) flashes.value = KeyFlash((m['index'] as num).toInt(), m['error'] as String?);
+        // A result for another page (the key navigated away) would mark the wrong key.
+        if (m['pageId'] == layout?.pageId) {
+          flashes.value = KeyFlash((m['index'] as num).toInt(), ok: m['ok'] == true, error: m['error'] as String?);
+        }
       case 'revoked':
         _onRevoked();
       case 'error':

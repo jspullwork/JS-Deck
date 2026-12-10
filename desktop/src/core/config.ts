@@ -3,7 +3,26 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_PORT, PairedDevice, Profile } from './protocol';
+import { DEFAULT_PORT, KeyAction, PairedDevice, Profile } from './protocol';
+
+/** Top-level pages in order; always starts with the home page and only lists existing pages. */
+export function pageOrderOf(p: Profile): string[] {
+  const order = (p.pageOrder ?? []).filter((id, i, a) => p.pages[id] && a.indexOf(id) === i);
+  if (!order.includes(p.homePageId)) order.unshift(p.homePageId);
+  return order;
+}
+
+const ACTION_TYPES = new Set<KeyAction['type']>([
+  'none', 'hotkey', 'text', 'open', 'media', 'page', 'back', 'pageNext', 'pagePrev', 'delay', 'multi',
+]);
+
+function validateAction(a: KeyAction | undefined, where: string): void {
+  if (!a || !ACTION_TYPES.has(a.type)) throw new Error(`${where}: unknown action ${(a as any)?.type}`);
+  if (a.type === 'multi') {
+    if (!Array.isArray(a.steps)) throw new Error(`${where}: multi steps must be an array`);
+    a.steps.forEach((s, i) => validateAction(s, `${where} step ${i + 1}`));
+  }
+}
 
 export interface AppConfig {
   serverId: string;
@@ -22,6 +41,7 @@ export function defaultProfile(): Profile {
     rows: 3,
     cols: 5,
     homePageId: 'home',
+    pageOrder: ['home', 'page2'],
     pages: {
       home: {
         id: 'home',
@@ -29,14 +49,36 @@ export function defaultProfile(): Profile {
         keys: {
           '0': { title: 'Copy', icon: '📋', color: '#2d6cdf', action: { type: 'hotkey', keys: ['mod', 'c'] } },
           '1': { title: 'Paste', icon: '📥', color: '#2d6cdf', action: { type: 'hotkey', keys: ['mod', 'v'] } },
-          '2': { title: 'Undo', icon: '↩️', color: '#555c66', action: { type: 'hotkey', keys: ['mod', 'z'] } },
+          '2': {
+            title: 'Undo',
+            icon: '↩️',
+            color: '#555c66',
+            action: { type: 'hotkey', keys: ['mod', 'z'] },
+            // Hold for Redo.
+            longAction: { type: 'hotkey', keys: ['mod', 'shift', 'z'] },
+          },
           '3': { title: 'Browser', icon: '🌐', color: '#1f8a5b', action: { type: 'open', target: 'https://www.google.com' } },
           '4': { title: 'Media', icon: '🎵', color: '#7a3fd1', action: { type: 'page', pageId: 'media' } },
           '5': { title: 'Play/Pause', icon: '⏯️', color: '#333842', action: { type: 'media', command: 'playpause' } },
           '6': { title: 'Vol -', icon: '🔉', color: '#333842', action: { type: 'media', command: 'voldown' } },
           '7': { title: 'Vol +', icon: '🔊', color: '#333842', action: { type: 'media', command: 'volup' } },
-          '8': { title: 'Mute', icon: '🔇', color: '#333842', action: { type: 'media', command: 'mute' } },
+          '8': {
+            title: '소리 켜짐',
+            icon: '🔊',
+            color: '#333842',
+            action: { type: 'media', command: 'mute' },
+            toggle: { title: '음소거', icon: '🔇', color: '#8a2d2d', action: { type: 'media', command: 'mute' } },
+          },
           '9': { title: 'Hello', icon: '👋', color: '#c2571a', action: { type: 'text', text: '안녕하세요! Hello from JS-Deck' } },
+          '14': { title: '다음 페이지', icon: '➡️', color: '#555c66', action: { type: 'pageNext' } },
+        },
+      },
+      page2: {
+        id: 'page2',
+        name: '페이지 2',
+        keys: {
+          '0': { title: '이전 페이지', icon: '⬅️', color: '#555c66', action: { type: 'pagePrev' } },
+          '1': { title: '계산기', icon: '🧮', color: '#1f8a5b', action: { type: 'open', target: process.platform === 'darwin' ? '/System/Applications/Calculator.app' : 'calc.exe' } },
         },
       },
       media: {
@@ -78,11 +120,24 @@ export function validateProfile(p: Profile): void {
       if (!Number.isInteger(n) || n < 0 || n >= p.rows * p.cols) {
         throw new Error(`key index out of range: ${page.id}/${idx}`);
       }
-      if (!key.action || typeof key.action.type !== 'string') throw new Error(`key ${page.id}/${idx} has no action`);
-      if (key.image && key.image.length > 512 * 1024) {
-        throw new Error(`key ${page.id}/${idx} image is too large (max 512KB)`);
+      const where = `key ${page.id}/${idx}`;
+      validateAction(key.action, where);
+      if (key.longAction) validateAction(key.longAction, `${where} long press`);
+      if (key.toggle) validateAction(key.toggle.action, `${where} toggle`);
+      for (const img of [key.image, key.toggle?.image]) {
+        if (img && img.length > 512 * 1024) throw new Error(`${where} image is too large (max 512KB)`);
+      }
+      if (key.titlePosition && !['top', 'middle', 'bottom', 'hidden'].includes(key.titlePosition)) {
+        throw new Error(`${where}: bad titlePosition`);
+      }
+      if (key.titleSize && !['small', 'medium', 'large'].includes(key.titleSize)) {
+        throw new Error(`${where}: bad titleSize`);
       }
     }
+  }
+  if (p.pageOrder !== undefined) {
+    if (!Array.isArray(p.pageOrder)) throw new Error('pageOrder must be an array');
+    for (const id of p.pageOrder) if (!p.pages[id]) throw new Error(`pageOrder references missing page: ${id}`);
   }
 }
 

@@ -118,17 +118,34 @@ function renderAll() {
   renderEditor();
 }
 
+/** Top-level pages in order (mirrors pageOrderOf on the server). Others are folders. */
+function pageOrder() {
+  const order = (draft.pageOrder ?? []).filter((id, i, a) => draft.pages[id] && a.indexOf(id) === i);
+  if (!order.includes(draft.homePageId)) order.unshift(draft.homePageId);
+  return order;
+}
+
 function renderToolbar() {
+  const order = pageOrder();
   const sel = $('page-select');
-  sel.replaceChildren(
-    ...Object.values(draft.pages).map((p) => {
-      const o = document.createElement('option');
-      o.value = p.id;
-      o.textContent = p.id === draft.homePageId ? `${p.name} (홈)` : p.name;
-      return o;
-    }),
-  );
+  const opt = (p, label) => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = label;
+    return o;
+  };
+  const pagesGroup = document.createElement('optgroup');
+  pagesGroup.label = '페이지 (폰에서 넘겨 보기)';
+  order.forEach((id, i) => pagesGroup.append(opt(draft.pages[id], `${i + 1}. ${draft.pages[id].name}`)));
+  const folders = Object.values(draft.pages).filter((p) => !order.includes(p.id));
+  const folderGroup = document.createElement('optgroup');
+  folderGroup.label = '폴더 (키로 열기)';
+  folders.forEach((p) => folderGroup.append(opt(p, `📁 ${p.name}`)));
+  sel.replaceChildren(pagesGroup, ...(folders.length ? [folderGroup] : []));
   sel.value = pageId;
+  const pos = order.indexOf(pageId);
+  $('page-left').disabled = pos <= 0;
+  $('page-right').disabled = pos < 0 || pos >= order.length - 1;
   $('page-delete').disabled = pageId === draft.homePageId;
   $('rows').value = draft.rows;
   $('cols').value = draft.cols;
@@ -139,24 +156,34 @@ function keyElement(k, index) {
   el.className = 'key' + (k ? '' : ' empty');
   if (!k) return el;
   el.style.background = k.color || '#262a33';
+  const pos = k.titlePosition ?? 'bottom';
   if (k.image) {
     const img = document.createElement('img');
     img.src = k.image;
     el.append(img);
+    if (pos !== 'bottom') el.classList.add(`pos-${pos}-img`);
   }
   const icon = document.createElement('div');
   icon.className = 'icon';
   icon.textContent = k.icon || '';
   const title = document.createElement('div');
-  title.className = 'title' + (k.image ? ' over-image' : '');
+  title.className = 'title' + (k.image ? ' over-image' : '') + (pos === 'top' ? ' pos-top' : '');
   title.style.color = k.textColor || '#ffffff';
-  title.textContent = k.title || '';
+  title.style.fontSize = { small: '9px', large: '14px' }[k.titleSize] ?? '';
+  title.textContent = pos === 'hidden' ? '' : k.title || '';
   el.append(icon, title);
-  const badge = KIND_BADGE[k.action?.type];
+  const badge = k.toggle ? '⇄' : KIND_BADGE[k.action?.type];
   if (badge) {
     const b = document.createElement('span');
     b.className = 'badge';
     b.textContent = badge;
+    el.append(b);
+  }
+  if (k.longAction) {
+    const b = document.createElement('span');
+    b.className = 'long-badge';
+    b.title = '길게 누르기 동작 있음';
+    b.textContent = '•••';
     el.append(b);
   }
   return el;
@@ -282,8 +309,8 @@ function newPageId(name) {
   return id;
 }
 
-/** Creates a folder page with a Back key in slot 0. */
-function addPage(name) {
+/** Creates a folder (opened by a key, not part of the page order) with a Back key in slot 0. */
+function addFolder(name) {
   const id = newPageId(name);
   draft.pages[id] = {
     id,
@@ -292,6 +319,27 @@ function addPage(name) {
   };
   return id;
 }
+
+/** Creates a top-level page at the end of the page order. */
+function addTopPage(name) {
+  const id = newPageId(name);
+  draft.pages[id] = { id, name, keys: {} };
+  draft.pageOrder = [...pageOrder(), id];
+  return id;
+}
+
+function movePage(delta) {
+  const order = pageOrder();
+  const i = order.indexOf(pageId);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  draft.pageOrder = order;
+  renderToolbar();
+  scheduleSave();
+}
+$('page-left').onclick = () => movePage(-1);
+$('page-right').onclick = () => movePage(1);
 
 // window.prompt() is not available in Electron, so use a tiny inline dialog.
 function ask(message, initial = '') {
@@ -313,9 +361,9 @@ function ask(message, initial = '') {
 }
 
 $('page-add').onclick = async () => {
-  const name = await ask('새 페이지 이름', '새 페이지');
+  const name = await ask('새 페이지 이름 (폰에서 ‹ › 로 넘겨 봅니다)', `페이지 ${pageOrder().length + 1}`);
   if (!name) return;
-  pageId = addPage(name);
+  pageId = addTopPage(name);
   selected = null;
   renderAll();
   scheduleSave();
@@ -332,10 +380,14 @@ $('page-rename').onclick = async () => {
 $('page-delete').onclick = () => {
   if (pageId === draft.homePageId) return;
   delete draft.pages[pageId];
+  if (draft.pageOrder) draft.pageOrder = draft.pageOrder.filter((id) => id !== pageId);
   // Folder keys pointing at the deleted page become empty actions.
+  const unlink = (a) => (a?.type === 'page' && a.pageId === pageId ? { type: 'none' } : a);
   for (const p of Object.values(draft.pages)) {
     for (const k of Object.values(p.keys)) {
-      if (k.action.type === 'page' && k.action.pageId === pageId) k.action = { type: 'none' };
+      k.action = unlink(k.action);
+      if (k.longAction) k.longAction = unlink(k.longAction);
+      if (k.toggle) k.toggle.action = unlink(k.toggle.action);
     }
   }
   pageId = draft.homePageId;
@@ -388,7 +440,14 @@ function renderEditor() {
   $('f-icon').value = k.icon ?? '';
   $('f-color').value = k.color ?? '#262a33';
   $('f-textcolor').value = k.textColor ?? '#ffffff';
+  $('f-title-pos').value = k.titlePosition ?? 'bottom';
+  $('f-title-size').value = k.titleSize ?? 'medium';
   $('f-image-clear').hidden = !k.image;
+  $('icon-palette').hidden = true;
+  // Long press / toggle are edited as drafts so typing doesn't rebuild the fields.
+  longDraft = k.longAction ? structuredClone(k.longAction) : null;
+  toggleDraft = k.toggle ? structuredClone(k.toggle) : null;
+  renderExtras();
   const a = k.action ?? { type: 'none' };
   $('f-action').value = a.type;
   $('f-hotkey').value = a.type === 'hotkey' ? a.keys.join('+') : '';
@@ -399,9 +458,10 @@ function renderEditor() {
   multiSteps = a.type === 'multi' ? normalizeSteps(a) : [];
   renderSteps();
   const pageSel = $('f-page');
+  const order = pageOrder();
   pageSel.replaceChildren(
     ...Object.values(draft.pages)
-      .filter((p) => p.id !== pageId)
+      .filter((p) => p.id !== pageId && !order.includes(p.id))
       .map((p) => {
         const o = document.createElement('option');
         o.value = p.id;
@@ -432,6 +492,8 @@ function readAction(type) {
   switch (type) {
     case 'none':
     case 'back':
+    case 'pageNext':
+    case 'pagePrev':
       return { type };
     case 'hotkey': {
       const keys = $('f-hotkey').value.split('+').map((s) => s.trim()).filter(Boolean);
@@ -445,7 +507,7 @@ function readAction(type) {
     case 'media':
       return { type, command: $('f-media').value };
     case 'page':
-      if (!$('f-page').value) throw new Error('이동할 페이지가 없습니다. 새 폴더 페이지를 만드세요');
+      if (!$('f-page').value) throw new Error('열 폴더가 없습니다. "+ 새 폴더 만들기"를 누르세요');
       return { type, pageId: $('f-page').value };
     case 'multi':
       multiSteps.forEach((s, i) => validateStep(s, i + 1));
@@ -461,8 +523,25 @@ function commitFromForm() {
   k.icon = $('f-icon').value;
   k.color = $('f-color').value;
   k.textColor = $('f-textcolor').value;
+  // Store display options only when they differ from the defaults.
+  const pos = $('f-title-pos').value;
+  const size = $('f-title-size').value;
+  if (pos === 'bottom') delete k.titlePosition;
+  else k.titlePosition = pos;
+  if (size === 'medium') delete k.titleSize;
+  else k.titleSize = size;
   try {
     k.action = readAction($('f-action').value);
+    if (longDraft) {
+      validateStep(longDraft, '길게 누르기');
+      k.longAction = structuredClone(longDraft);
+    } else delete k.longAction;
+    if (toggleDraft) {
+      validateStep(toggleDraft.action, '토글 두 번째 상태');
+      const t = structuredClone(toggleDraft);
+      for (const f of ['title', 'icon', 'color']) if (!t[f]) delete t[f];
+      k.toggle = t;
+    } else delete k.toggle;
     $('f-error').textContent = '';
   } catch (e) {
     $('f-error').textContent = e.message;
@@ -518,7 +597,7 @@ $('f-browse').onclick = async () => {
 $('f-page-new').onclick = async () => {
   const name = await ask('새 폴더 페이지 이름', $('f-title').value || '폴더');
   if (!name) return;
-  const id = addPage(name);
+  const id = addFolder(name);
   const k = ensureKey();
   k.action = { type: 'page', pageId: id };
   if (!k.title) k.title = name;
@@ -618,6 +697,10 @@ function newStep(type) {
     case 'open': return { type, target: '' };
     case 'media': return { type, command: 'playpause' };
     case 'delay': return { type, ms: 500 };
+    case 'back':
+    case 'pageNext':
+    case 'pagePrev':
+      return { type };
   }
   return { type: 'none' };
 }
@@ -634,10 +717,12 @@ function normalizeSteps(a) {
   return out;
 }
 
-function validateStep(s, n) {
-  if (s.type === 'hotkey' && !s.keys.length) throw new Error(`${n}번 단계: 키 조합을 입력하세요`);
-  if (s.type === 'open' && !s.target) throw new Error(`${n}번 단계: 열 대상을 입력하세요`);
-  if (s.type === 'delay' && !(s.ms >= 0 && s.ms <= 60000)) throw new Error(`${n}번 단계: 대기 시간은 0~60000ms`);
+/** `where` is a step number (multi action) or a label such as "길게 누르기". */
+function validateStep(s, where) {
+  const w = typeof where === 'number' ? `${where}번 단계` : where;
+  if (s.type === 'hotkey' && !s.keys.length) throw new Error(`${w}: 키 조합을 입력하세요`);
+  if (s.type === 'open' && !s.target) throw new Error(`${w}: 열 대상을 입력하세요`);
+  if (s.type === 'delay' && !(s.ms >= 0 && s.ms <= 60000)) throw new Error(`${w}: 대기 시간은 0~60000ms`);
 }
 
 function el(tag, props = {}, children = []) {
@@ -710,6 +795,11 @@ function stepFields(s, changed) {
       };
       return el('div', { className: 'row gap' }, [input, el('span', { className: 'muted small', textContent: 'ms 기다림' })]);
     }
+    case 'none':
+    case 'back':
+    case 'pageNext':
+    case 'pagePrev':
+      return el('span');
   }
   return el('span', { className: 'muted small', textContent: `지원하지 않는 단계: ${s.type}` });
 }
@@ -748,6 +838,152 @@ $('multi-add').onclick = () => {
   renderSteps();
   commitFromForm();
 };
+
+// ---------------- long press & toggle ----------------
+
+let longDraft = null; // KeyAction | null
+let toggleDraft = null; // { action, title?, icon?, color? } | null
+
+/** Simple actions the long-press / toggle editors offer (no nested multi actions). */
+const EXTRA_TYPES = {
+  hotkey: '단축키', text: '텍스트 입력', open: '열기 (앱 / 파일 / URL)', media: '미디어 / 볼륨',
+  back: '뒤로', pageNext: '다음 페이지', pagePrev: '이전 페이지', none: '없음',
+};
+
+/** A type <select> plus that type's fields, editing `getAction()` in place. */
+function actionEditor(select, fieldsBox, getAction, setAction) {
+  const a = getAction();
+  const types = { ...EXTRA_TYPES };
+  if (!types[a.type]) types[a.type] = `${a.type} (단순 편집 불가)`;
+  select.replaceChildren(...Object.entries(types).map(([v, t]) => el('option', { value: v, textContent: t })));
+  select.value = a.type;
+  select.onchange = () => {
+    setAction(newStep(select.value));
+    fieldsBox.replaceChildren(stepFields(getAction(), commitFromForm));
+    commitFromForm();
+  };
+  fieldsBox.replaceChildren(stepFields(a, commitFromForm));
+}
+
+function renderExtras() {
+  $('f-long-on').checked = !!longDraft;
+  $('f-long').hidden = !longDraft;
+  if (longDraft) {
+    actionEditor($('f-long-type'), $('f-long-fields'), () => longDraft, (a) => (longDraft = a));
+  }
+  $('f-toggle-on').checked = !!toggleDraft;
+  $('f-toggle').hidden = !toggleDraft;
+  if (toggleDraft) {
+    $('f-t-title').value = toggleDraft.title ?? '';
+    $('f-t-icon').value = toggleDraft.icon ?? '';
+    $('f-t-color').value = toggleDraft.color ?? $('f-color').value;
+    actionEditor($('f-t-type'), $('f-t-fields'), () => toggleDraft.action, (a) => (toggleDraft.action = a));
+  }
+}
+
+$('f-long-on').onchange = (e) => {
+  longDraft = e.target.checked ? newStep('hotkey') : null;
+  renderExtras();
+  if (!longDraft) commitFromForm(); // a new empty hotkey isn't valid yet; commit once it's filled in
+};
+$('f-toggle-on').onchange = (e) => {
+  if (e.target.checked) {
+    // Most toggles send the same thing both times (e.g. a mute shortcut): start from a copy.
+    let first;
+    try {
+      first = readAction($('f-action').value);
+    } catch {
+      first = { type: 'none' };
+    }
+    const simple = EXTRA_TYPES[first.type] ? first : { type: 'none' };
+    toggleDraft = { action: structuredClone(simple), title: '', icon: '', color: '' };
+  } else toggleDraft = null;
+  renderExtras();
+  commitFromForm();
+};
+for (const [id, field] of [['f-t-title', 'title'], ['f-t-icon', 'icon'], ['f-t-color', 'color']]) {
+  $(id).addEventListener('input', () => {
+    if (toggleDraft) toggleDraft[field] = $(id).value;
+  });
+}
+
+// ---------------- icon palette ----------------
+
+const ICON_SETS = {
+  '미디어': '▶️ ⏸️ ⏯️ ⏹️ ⏺️ ⏭️ ⏮️ 🔊 🔉 🔈 🔇 🎵 🎶 🎧 🎤 🎙️ 📻 🎚️',
+  '방송·회의': '🔴 🟢 📹 🎥 📷 📸 💬 🗨️ 📞 ☎️ 👥 🙋 ✋ 👍 👏 🎬 📺 🖥️',
+  '작업': '📋 📥 📤 ✂️ 📝 ✏️ 🔍 💾 🗂️ 📁 📂 🗑️ ↩️ ↪️ 🔄 ✅ ❌ ⚠️',
+  '앱·시스템': '🌐 💻 ⌨️ 🖱️ 🧮 📅 ⏰ ⏱️ 🔒 🔓 ⚙️ 🛠️ 🔋 💡 🌙 ☀️ 🔔 🔕',
+  '이동': '⬅️ ➡️ ⬆️ ⬇️ 🏠 🔙 🔜 ⏫ ⏬ 🔀 🔁 📌',
+  '기타': '⭐ ❤️ 🔥 🚀 🎮 🎯 🎉 😀 😂 🤔 👋 ☕ 🍕 💰 📈 🐛',
+};
+
+function renderPalette() {
+  const box = $('icon-palette');
+  box.replaceChildren();
+  for (const [cat, list] of Object.entries(ICON_SETS)) {
+    box.append(el('div', { className: 'cat', textContent: cat }));
+    for (const icon of list.split(' ')) {
+      const b = el('button', { type: 'button', textContent: icon, title: icon });
+      b.onclick = () => {
+        $('f-icon').value = icon;
+        const k = ensureKey();
+        delete k.image; // an emoji replaces a picture
+        $('f-image-clear').hidden = true;
+        commitFromForm();
+      };
+      box.append(b);
+    }
+  }
+}
+$('f-icon-pick').onclick = () => {
+  const box = $('icon-palette');
+  if (box.hidden && !box.childElementCount) renderPalette();
+  box.hidden = !box.hidden;
+};
+
+// ---------------- profile import / export ----------------
+
+$('profile-export').onclick = async () => {
+  try {
+    const file = await api.exportProfile();
+    if (file) $('save-status').textContent = `내보냄: ${file.split(/[\\/]/).pop()}`;
+  } catch (e) {
+    $('save-status').textContent = '내보내기 실패: ' + cleanErr(e);
+  }
+};
+$('profile-import').onclick = async () => {
+  const ok = await confirmDialog(
+    '가져온 버튼 구성이 지금 구성을 덮어씁니다. 계속할까요?\n(필요하면 먼저 "내보내기"로 백업하세요)',
+  );
+  if (!ok) return;
+  try {
+    const name = await api.importProfile();
+    if (!name) return;
+    pageId = null;
+    selected = null;
+    $('save-status').textContent = `가져옴: ${name}`;
+    // The import replaced the profile on the PC; take it as-is instead of our stale draft.
+    applyState(await api.getState());
+  } catch (e) {
+    $('save-status').textContent = '가져오기 실패: ' + cleanErr(e);
+  }
+};
+
+function confirmDialog(message) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement('dialog');
+    dlg.innerHTML = `<form method="dialog"><p style="white-space:pre-line;margin:0 0 12px"></p><div class="row gap"><span class="spacer"></span><button value="cancel">취소</button><button value="ok">계속</button></div></form>`;
+    dlg.querySelector('p').textContent = message;
+    dlg.style.cssText = 'background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:10px;max-width:420px';
+    document.body.append(dlg);
+    dlg.addEventListener('close', () => {
+      resolve(dlg.returnValue === 'ok');
+      dlg.remove();
+    });
+    dlg.showModal();
+  });
+}
 
 new ResizeObserver(() => draft && renderGrid()).observe(document.querySelector('.deck-wrap'));
 

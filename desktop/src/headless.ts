@@ -30,7 +30,7 @@ async function main() {
   app.pairing.on('change', ({ code }) => console.log(`[jsdeck] new pairing code: ${code}`));
   app.server.on('sessions', (list) => console.log(`[jsdeck] connected devices: ${list.map((s: any) => s.deviceName).join(', ') || '(none)'}`));
   app.server.on('press', (p) => {
-    console.log(`[jsdeck] press ${p.pageId}/${p.index} ${p.ok ? 'ok' : 'FAILED: ' + p.error}`);
+    console.log(`[jsdeck] press ${p.pageId}/${p.index}${p.long ? ' long' : ''} ${p.ok ? 'ok' : 'FAILED: ' + p.error}`);
     if (dryRun) console.log(`[dry-run] ${(app.input as any).log.slice(-1)[0] ?? ''}`);
   });
 

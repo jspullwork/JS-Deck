@@ -93,6 +93,47 @@ await c.next('keyResult');
 c.send({ type: 'ping', t: 42 });
 assert((await c.next('pong')).t === 42, 'ping/pong works');
 
+// Long press: key 2 (Undo) has a long action (Redo); layout advertises it.
+assert(layout.keys.find((k) => k.index === 2)?.hasLong === true, 'layout marks keys with a long-press action');
+c.send({ type: 'press', pageId: 'home', index: 2, long: true });
+r = await c.next('keyResult');
+assert(r.ok && r.index === 2, 'long press runs the long action');
+
+// Toggle: key 8 flips state on every press and the layout is re-sent.
+let k8 = layout.keys.find((k) => k.index === 8);
+assert(k8.toggled === false && k8.icon === '🔊', 'toggle key starts in state 1');
+c.send({ type: 'press', pageId: 'home', index: 8 });
+r = await c.next('keyResult');
+layout = await c.next('layout');
+k8 = layout.keys.find((k) => k.index === 8);
+assert(r.ok && k8.toggled === true && k8.icon === '🔇' && k8.title === '음소거', 'toggle press switches to state 2');
+c.send({ type: 'press', pageId: 'home', index: 8 });
+await c.next('keyResult');
+layout = await c.next('layout');
+assert(layout.keys.find((k) => k.index === 8).toggled === false, 'second press switches back');
+
+// Pages: home is page 1 of 2; navigate moves between top-level pages.
+assert(layout.pageIndex === 0 && layout.pageCount === 2, 'layout reports page position');
+c.send({ type: 'navigate', dir: 'next' });
+layout = await c.next('layout');
+assert(layout.pageId === 'page2' && layout.pageIndex === 1 && layout.canGoBack === false, 'navigate next shows page 2');
+c.send({ type: 'navigate', dir: 'next' });
+layout = await c.next('layout');
+assert(layout.pageId === 'page2', 'navigate past the last page stays put');
+c.send({ type: 'press', pageId: 'page2', index: 0 }); // "이전 페이지" key
+layout = await c.next('layout');
+assert(layout.pageId === 'home' && layout.pageIndex === 0, 'pagePrev key returns to page 1');
+await c.next('keyResult');
+c.send({ type: 'press', pageId: 'home', index: 4 }); // Media folder
+layout = await c.next('layout');
+assert(layout.pageId === 'media' && layout.pageIndex === undefined, 'folders are not numbered pages');
+await c.next('keyResult');
+c.send({ type: 'navigate', dir: 'next' });
+layout = await c.next('layout');
+assert(layout.pageId === 'page2', 'navigate from inside a folder moves relative to its root page');
+c.send({ type: 'navigate', dir: 'prev' });
+layout = await c.next('layout');
+
 // 3) A second connection for the same device replaces the first.
 const c2 = connect();
 await c2.open;

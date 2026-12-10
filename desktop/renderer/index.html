@@ -45,6 +45,12 @@
           <span id="set-autostart-label">시작 시 자동 실행</span>
         </label>
         <p class="muted small" id="set-autostart-note" hidden>개발 모드에서는 저장만 되고, 설치판에서 적용됩니다.</p>
+        <h2 style="margin-top:14px">버튼 구성 파일</h2>
+        <p class="muted small">다른 PC나 동료와 버튼 구성을 주고받을 수 있습니다. 프로그램 경로는 PC마다 다를 수 있어요.</p>
+        <div class="row gap">
+          <button id="profile-export" class="grow">내보내기</button>
+          <button id="profile-import" class="grow">가져오기</button>
+        </div>
       </section>
     </aside>
 
@@ -53,7 +59,9 @@
         <label>페이지
           <select id="page-select"></select>
         </label>
-        <button id="page-add">+ 페이지</button>
+        <button id="page-left" title="페이지 순서를 앞으로">◀</button>
+        <button id="page-right" title="페이지 순서를 뒤로">▶</button>
+        <button id="page-add" title="폰에서 넘겨 볼 수 있는 페이지를 추가합니다">+ 페이지</button>
         <button id="page-rename">이름 변경</button>
         <button id="page-delete" class="danger">삭제</button>
         <span class="spacer"></span>
@@ -76,12 +84,35 @@
           <div class="key preview" id="key-preview"></div>
           <div class="grow">
             <label>제목<input id="f-title" maxlength="40" /></label>
-            <label>아이콘 (이모지/짧은 글자)<input id="f-icon" maxlength="8" /></label>
+            <label>아이콘 (이모지/짧은 글자)
+              <div class="row gap">
+                <input id="f-icon" maxlength="8" class="grow" />
+                <button type="button" id="f-icon-pick" title="기본 아이콘 모음">모음</button>
+              </div>
+            </label>
           </div>
         </div>
+        <div id="icon-palette" class="palette" hidden></div>
         <div class="row gap">
           <label class="grow">배경색<input id="f-color" type="color" /></label>
           <label class="grow">글자색<input id="f-textcolor" type="color" /></label>
+        </div>
+        <div class="row gap">
+          <label class="grow">제목 위치
+            <select id="f-title-pos">
+              <option value="bottom">아래</option>
+              <option value="middle">가운데</option>
+              <option value="top">위</option>
+              <option value="hidden">숨김</option>
+            </select>
+          </label>
+          <label class="grow">글자 크기
+            <select id="f-title-size">
+              <option value="small">작게</option>
+              <option value="medium">보통</option>
+              <option value="large">크게</option>
+            </select>
+          </label>
         </div>
         <div class="row gap">
           <button type="button" id="f-image">이미지 선택…</button>
@@ -96,9 +127,11 @@
             <option value="text">텍스트 입력</option>
             <option value="open">열기 (앱 / 파일 / URL)</option>
             <option value="media">미디어 / 볼륨</option>
-            <option value="page">폴더 (페이지 이동)</option>
-            <option value="back">뒤로</option>
             <option value="multi">멀티 액션</option>
+            <option value="page">폴더 열기</option>
+            <option value="back">뒤로 (폴더에서 나가기)</option>
+            <option value="pageNext">다음 페이지</option>
+            <option value="pagePrev">이전 페이지</option>
           </select>
         </label>
 
@@ -142,8 +175,8 @@
           </label>
         </div>
         <div data-for="page">
-          <label>이동할 페이지<select id="f-page"></select></label>
-          <button type="button" id="f-page-new">+ 새 폴더 페이지 만들기</button>
+          <label>열 폴더<select id="f-page"></select></label>
+          <button type="button" id="f-page-new">+ 새 폴더 만들기</button>
         </div>
         <div data-for="multi">
           <p class="muted small">위에서부터 순서대로 실행합니다. 단계 사이에 기다려야 하면 "대기"를 넣으세요.</p>
@@ -158,6 +191,33 @@
             </select>
             <button type="button" id="multi-add">+ 단계 추가</button>
           </div>
+        </div>
+
+        <h3>추가 동작</h3>
+        <label class="check">
+          <input type="checkbox" id="f-long-on" />
+          <span>길게 누르기 (0.5초)</span>
+        </label>
+        <div id="f-long" class="subsection" hidden>
+          <p class="muted small">길게 누르면 위 동작 대신 이 동작을 실행합니다.</p>
+          <select id="f-long-type"></select>
+          <div id="f-long-fields"></div>
+        </div>
+
+        <label class="check">
+          <input type="checkbox" id="f-toggle-on" />
+          <span>토글 키 (누를 때마다 두 상태를 번갈아)</span>
+        </label>
+        <div id="f-toggle" class="subsection" hidden>
+          <p class="muted small">위 설정이 첫 번째 상태입니다. 누르면 동작을 실행하고 두 번째 상태로 바뀝니다. 비워 둔 항목은 첫 번째 상태를 그대로 씁니다.</p>
+          <label>제목<input id="f-t-title" maxlength="40" /></label>
+          <div class="row gap">
+            <label class="grow">아이콘<input id="f-t-icon" maxlength="8" /></label>
+            <label class="grow">배경색<input id="f-t-color" type="color" /></label>
+          </div>
+          <label>두 번째 상태에서 누를 때 동작</label>
+          <select id="f-t-type"></select>
+          <div id="f-t-fields"></div>
         </div>
 
         <p class="error small" id="f-error"></p>

@@ -6,6 +6,9 @@ const int protocolVersion = 1;
 const String serviceType = '_jsdeck._tcp';
 const int defaultPort = 47800;
 
+/// Hold time that turns a press into a long press (keys with a long action only).
+const Duration longPressDuration = Duration(milliseconds: 500);
+
 /// A key as rendered on the phone. Actions themselves stay on the PC.
 class WireKey {
   final int index;
@@ -14,7 +17,13 @@ class WireKey {
   final String? image; // data: URL
   final String? color; // #RRGGBB
   final String? textColor;
-  final String kind; // action type
+  final String kind; // action type of the current state
+  final String titlePosition; // top | middle | bottom | hidden
+  final String titleSize; // small | medium | large
+  /// The key has a long-press action: wait before sending a press.
+  final bool hasLong;
+  /// Toggle key in its second state (null = not a toggle key).
+  final bool? toggled;
 
   const WireKey({
     required this.index,
@@ -24,6 +33,10 @@ class WireKey {
     this.color,
     this.textColor,
     required this.kind,
+    this.titlePosition = 'bottom',
+    this.titleSize = 'medium',
+    this.hasLong = false,
+    this.toggled,
   });
 
   factory WireKey.fromJson(Map<String, dynamic> j) => WireKey(
@@ -34,7 +47,14 @@ class WireKey {
         color: j['color'] as String?,
         textColor: j['textColor'] as String?,
         kind: (j['kind'] as String?) ?? 'none',
+        titlePosition: (j['titlePosition'] as String?) ?? 'bottom',
+        titleSize: (j['titleSize'] as String?) ?? 'medium',
+        hasLong: (j['hasLong'] as bool?) ?? false,
+        toggled: j['toggled'] as bool?,
       );
+
+  /// Navigation keys change the page; a success check mark would land on the next page.
+  bool get isNavigation => kind == 'page' || kind == 'back' || kind == 'pageNext' || kind == 'pagePrev';
 
   /// Decodes the image data URL, or null.
   Uint8List? imageBytes() {
@@ -56,6 +76,9 @@ class DeckLayout {
   final int rows;
   final int cols;
   final bool canGoBack;
+  /// Position among top-level pages; null inside a folder.
+  final int? pageIndex;
+  final int? pageCount;
   final Map<int, WireKey> keys;
 
   const DeckLayout({
@@ -64,6 +87,8 @@ class DeckLayout {
     required this.rows,
     required this.cols,
     required this.canGoBack,
+    this.pageIndex,
+    this.pageCount,
     required this.keys,
   });
 
@@ -79,6 +104,8 @@ class DeckLayout {
       rows: (j['rows'] as num).toInt(),
       cols: (j['cols'] as num).toInt(),
       canGoBack: (j['canGoBack'] as bool?) ?? false,
+      pageIndex: (j['pageIndex'] as num?)?.toInt(),
+      pageCount: (j['pageCount'] as num?)?.toInt(),
       keys: keys,
     );
   }
