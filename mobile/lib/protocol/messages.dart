@@ -14,7 +14,9 @@ class WireKey {
   final int index;
   final String? title;
   final String? icon;
-  final String? image; // data: URL
+  final String? image; // data: URL (older PCs, or phones without the 'images' capability)
+  /// Picture by id; the picture itself arrives once in an 'images' message (see ImageStore).
+  final String? imageId;
   final String? color; // #RRGGBB
   final String? textColor;
   final String kind; // action type of the current state
@@ -36,6 +38,7 @@ class WireKey {
     this.title,
     this.icon,
     this.image,
+    this.imageId,
     this.color,
     this.textColor,
     required this.kind,
@@ -53,6 +56,7 @@ class WireKey {
         title: j['title'] as String?,
         icon: j['icon'] as String?,
         image: j['image'] as String?,
+        imageId: j['imageId'] as String?,
         color: j['color'] as String?,
         textColor: j['textColor'] as String?,
         kind: (j['kind'] as String?) ?? 'none',

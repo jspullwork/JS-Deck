@@ -34,6 +34,8 @@ jobs:
           for i in $(seq 1 40); do grep -q "pairing code" server.log && break; sleep 0.5; done
           CODE=$(grep -o 'pairing code: [0-9]*' server.log | head -1 | awk '{print $3}')
           node scripts/test-client.mjs "$CODE" 47890
+      - name: Picture cache test
+        run: node scripts/test-images.mjs
       - if: always()
         run: cat server.log || true
 

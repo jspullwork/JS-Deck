@@ -144,6 +144,11 @@ export interface WireKey {
   title?: string;
   icon?: string;
   image?: string;
+  /**
+   * Phones with the 'images' capability get this id instead of `image`; the picture itself
+   * arrives once in an 'images' message and is reused for every page after that.
+   */
+  imageId?: string;
   color?: string;
   textColor?: string;
   /** Action type of the current state, so the phone can e.g. show a folder hint. */
@@ -169,7 +174,16 @@ export interface WireKey {
 }
 
 export type ClientMessage =
-  | { type: 'hello'; v: number; deviceId: string; deviceName: string; platform: string; token?: string }
+  | {
+      type: 'hello';
+      v: number;
+      deviceId: string;
+      deviceName: string;
+      platform: string;
+      token?: string;
+      /** Optional features the phone understands. 'images': key pictures by id (see 'images'). */
+      caps?: string[];
+    }
   | { type: 'pair'; code: string }
   | { type: 'press'; pageId: string; index: number; long?: boolean }
   /** Flip between top-level pages (page indicator on the phone). */
@@ -193,6 +207,8 @@ export type ServerMessage =
       keys: WireKey[];
     }
   | { type: 'keyResult'; pageId: string; index: number; ok: boolean; error?: string }
+  /** Key pictures by id (data: URLs). Sent before the layout that needs them, then the rest in the background. */
+  | { type: 'images'; images: Record<string, string> }
   /** Partial update: replaces these keys of the current page (live keys, ~1/s). */
   | { type: 'keys'; pageId: string; keys: WireKey[] }
   | { type: 'error'; code: string; message: string }

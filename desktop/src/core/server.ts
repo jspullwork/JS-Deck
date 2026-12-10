@@ -1,4 +1,5 @@
 import * as http from 'node:http';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { WebSocketServer, WebSocket, RawData } from 'ws';
 import { ConfigStore, pageOrderOf } from './config';
@@ -38,6 +39,11 @@ class Session implements NavigationTarget {
   pageStack: string[] = [];
   /** Last live-key JSON sent to this phone, per key index (only changes are pushed). */
   liveCache = new Map<number, string>();
+  /** Optional features from hello (e.g. 'images'). */
+  caps = new Set<string>();
+  /** Picture ids this phone already has. */
+  sentImages = new Set<string>();
+  prefetchTimer?: NodeJS.Timeout;
   /** Serializes actions so key presses run in the order they were made. */
   queue: Promise<void> = Promise.resolve();
 
@@ -221,10 +227,13 @@ export class DeckServer extends EventEmitter {
     const { profile } = this.config.get();
     const page: Page | undefined = profile.pages[s.pageId];
     if (!page) return;
+    const needed: Record<string, string> = {};
     const keys: WireKey[] = Object.entries(page.keys)
-      .map(([i, k]) => this.wireKey(page.id, Number(i), k))
+      .map(([i, k]) => this.forSession(s, this.wireKey(page.id, Number(i), k), needed))
       .filter((k) => k.index < profile.rows * profile.cols)
       .sort((a, b) => a.index - b.index);
+    // Pictures this page needs and the phone doesn't have yet go first, so the layout draws complete.
+    if (Object.keys(needed).length) s.send({ type: 'images', images: needed });
     s.liveCache = new Map(keys.filter((k) => page.keys[k.index]?.live).map((k) => [k.index, JSON.stringify(k)]));
     const order = pageOrderOf(profile);
     const pageIndex = order.indexOf(page.id);
@@ -238,6 +247,66 @@ export class DeckServer extends EventEmitter {
       ...(pageIndex >= 0 ? { pageIndex, pageCount: order.length } : {}),
       keys,
     });
+    this.schedulePrefetch(s);
+  }
+
+  // ----- key pictures: sent once per phone, then referenced by id -----
+
+  private readonly imageIds = new Map<string, string>();
+
+  private imageId(dataUrl: string): string {
+    let id = this.imageIds.get(dataUrl);
+    if (!id) {
+      if (this.imageIds.size > 2000) this.imageIds.clear();
+      id = createHash('sha1').update(dataUrl).digest('base64url').slice(0, 16);
+      this.imageIds.set(dataUrl, id);
+    }
+    return id;
+  }
+
+  /**
+   * For phones that understand picture ids: replace the inline picture with its id and collect
+   * pictures the phone hasn't received yet into `needed`. Older phones get the picture inline.
+   */
+  private forSession(s: Session, w: WireKey, needed?: Record<string, string>): WireKey {
+    if (!w.image || !s.caps.has('images')) return w;
+    const id = this.imageId(w.image);
+    if (!s.sentImages.has(id)) {
+      if (needed) needed[id] = w.image;
+      s.sentImages.add(id);
+    }
+    return { ...w, image: undefined, imageId: id };
+  }
+
+  /** Shortly after a layout, send every other picture of the profile so later pages open instantly. */
+  private schedulePrefetch(s: Session): void {
+    if (!s.caps.has('images')) return;
+    if (s.prefetchTimer) clearTimeout(s.prefetchTimer);
+    s.prefetchTimer = setTimeout(() => {
+      s.prefetchTimer = undefined;
+      const { profile } = this.config.get();
+      let batch: Record<string, string> = {};
+      let size = 0;
+      const flush = () => {
+        if (size) s.send({ type: 'images', images: batch });
+        batch = {};
+        size = 0;
+      };
+      for (const page of Object.values(profile.pages)) {
+        for (const k of Object.values(page.keys)) {
+          for (const img of [k.image, k.toggle?.image]) {
+            if (!img) continue;
+            const id = this.imageId(img);
+            if (s.sentImages.has(id)) continue;
+            s.sentImages.add(id);
+            batch[id] = img;
+            size += img.length;
+            if (size > 1_000_000) flush(); // keep single messages reasonably small
+          }
+        }
+      }
+      flush();
+    }, 150);
   }
 
   /** A key as the phone should see it right now (toggle state and live values applied). */
@@ -271,7 +340,9 @@ export class DeckServer extends EventEmitter {
         if (!k.live) continue;
         const index = Number(i);
         if (index >= profile.rows * profile.cols) continue;
-        const w = this.wireKey(page.id, index, k);
+        const needed: Record<string, string> = {};
+        const w = this.forSession(s, this.wireKey(page.id, index, k), needed);
+        if (Object.keys(needed).length) s.send({ type: 'images', images: needed });
         const json = JSON.stringify(w);
         if (s.liveCache.get(index) !== json) {
           s.liveCache.set(index, json);
@@ -373,6 +444,8 @@ export class DeckServer extends EventEmitter {
         return;
       }
       s.deviceId = msg.deviceId;
+      s.caps = new Set(Array.isArray(msg.caps) ? msg.caps.filter((c): c is string => typeof c === 'string') : []);
+      s.sentImages.clear();
       s.deviceName = String(msg.deviceName ?? 'Phone').slice(0, 64);
       s.platform = String(msg.platform ?? '').slice(0, 32);
       const cfg = this.config.get();

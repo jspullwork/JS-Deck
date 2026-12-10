@@ -353,6 +353,7 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     return DeckKey(
       key: ValueKey('${layout.pageId}/$index'),
       data: layout.keys[index],
+      image: layout.keys[index]?.imageId == null ? null : conn.images.get(layout.keys[index]!.imageId!),
       size: size,
       feedbackTick: _feedbackTicks[index] ?? 0,
       feedbackOk: _feedbackOk[index] ?? true,

@@ -7,6 +7,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 
 import '../protocol/messages.dart';
+import 'image_store.dart';
 import 'storage.dart';
 
 enum ConnStatus {
@@ -59,6 +60,9 @@ class DeckConnection extends ChangeNotifier {
   ConnectTarget? target;
   String? serverName;
   final ValueNotifier<KeyFlash?> flashes = ValueNotifier(null);
+
+  /// Decoded key pictures, reused across pages.
+  final ImageStore images = ImageStore();
 
   /// Deck screen timeout chosen on the PC (see Storage.screenTimeoutMinutes). Remembered,
   /// so it also applies while the PC is unreachable.
@@ -199,6 +203,8 @@ class DeckConnection extends ChangeNotifier {
       'deviceName': await _getDeviceName(),
       'platform': Platform.operatingSystem,
       'token': ?token,
+      // Pictures by id: sent once, not with every page (makes page switches fast).
+      'caps': ['images'],
     });
   }
 
@@ -225,6 +231,14 @@ class DeckConnection extends ChangeNotifier {
         layout = DeckLayout.fromJson(m);
         _attempt = 0;
         _set(ConnStatus.connected);
+      case 'images':
+        final imgs = m['images'];
+        if (imgs is Map) {
+          imgs.forEach((id, url) {
+            if (id is String && url is String) images.put(id, url);
+          });
+          notifyListeners();
+        }
       case 'keys':
         final l = layout;
         if (l != null && m['pageId'] == l.pageId) {

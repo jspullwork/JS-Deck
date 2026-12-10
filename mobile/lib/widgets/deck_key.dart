@@ -21,6 +21,8 @@ Color parseHex(String? hex, Color fallback) {
 /// holding past it = long press.
 class DeckKey extends StatefulWidget {
   final WireKey? data;
+  /// Picture from the shared store (already decoded); falls back to an inline `data.image`.
+  final ImageProvider? image;
   final double size;
   final void Function({required bool long}) onPress;
 
@@ -31,6 +33,7 @@ class DeckKey extends StatefulWidget {
   const DeckKey({
     super.key,
     required this.data,
+    this.image,
     required this.size,
     required this.onPress,
     this.feedbackTick = 0,
@@ -44,6 +47,7 @@ class DeckKey extends StatefulWidget {
 class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   bool _down = false;
   Uint8List? _imageBytes;
+  MemoryImage? _inlineImage; // inline picture (older PCs), decoded once per key
   String? _imageSrc;
   Timer? _longTimer;
   bool _longFired = false;
@@ -66,6 +70,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   void _decodeImage() {
     _imageSrc = widget.data?.image;
     _imageBytes = widget.data?.imageBytes();
+    _inlineImage = _imageBytes == null ? null : MemoryImage(_imageBytes!);
   }
 
   @override
@@ -117,7 +122,8 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
     final fg = parseHex(d.textColor, Colors.white);
     final hasTitle = (d.title ?? '').isNotEmpty && d.titlePosition != 'hidden';
     final hasIcon = (d.icon ?? '').isNotEmpty;
-    final hasImage = _imageBytes != null;
+    final ImageProvider? provider = widget.image ?? _inlineImage;
+    final hasImage = provider != null;
     final titleScale = switch (d.titleSize) { 'small' => 0.10, 'large' => 0.17, _ => 0.13 };
 
     Widget title() => Text(
@@ -181,7 +187,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
     final content = Stack(
       fit: StackFit.expand,
       children: [
-        if (hasImage) Image.memory(_imageBytes!, fit: BoxFit.cover, gaplessPlayback: true),
+        if (hasImage) Image(image: provider, fit: BoxFit.cover, gaplessPlayback: true),
         Padding(padding: EdgeInsets.all(s * 0.06), child: body),
         if (d.kind == 'page')
           Positioned(
