@@ -137,7 +137,10 @@ assert(
 c.send({ type: 'press', pageId: 'page2', index: 4 }); // start stopwatch
 await c.next('keyResult');
 let upd = await c.next('keys', 4000);
-while (!upd.keys.some((k) => k.index === 4 && k.icon !== '00:00')) upd = await c.next('keys', 4000);
+while (!upd.keys.some((k) => k.index === 4 && k.icon !== '00:00:00')) upd = await c.next('keys', 4000);
+const sw = upd.keys.find((k) => k.index === 4);
+assert(/^\d{2}:\d{2}:\d{2}$/.test(sw.icon) && sw.stopwatch?.running === true && sw.stopwatch.elapsedMs > 0,
+  `stopwatch sends mm:ss:cc and its running state for the phone (${sw.icon})`);
 assert(upd.pageId === 'page2', 'live updates arrive as partial "keys" messages');
 c.send({ type: 'press', pageId: 'page2', index: 4 }); // pause
 await c.next('keyResult');
@@ -146,7 +149,7 @@ assert(upd.keys.find((k) => k.index === 4)?.title === '일시정지', 'stopwatch
 c.send({ type: 'press', pageId: 'page2', index: 4, long: true }); // reset
 await c.next('keyResult');
 upd = await c.next('keys', 4000);
-assert(upd.keys.find((k) => k.index === 4)?.icon === '00:00', 'long press resets the stopwatch');
+assert(upd.keys.find((k) => k.index === 4)?.icon === '00:00:00', 'long press resets the stopwatch');
 
 c.send({ type: 'press', pageId: 'page2', index: 0 }); // "이전 페이지" key
 layout = await c.next('layout');

@@ -161,6 +161,11 @@ export interface WireKey {
    * icon/title. Older phones ignore it and fall back to `title`, which carries the same numbers.
    */
   meters?: Meter[];
+  /**
+   * Stopwatch state so the phone can draw hundredths itself (a 100 Hz push would be wasteful):
+   * shown time = elapsedMs + (running ? time since this message arrived : 0).
+   */
+  stopwatch?: { running: boolean; elapsedMs: number };
 }
 
 export type ClientMessage =

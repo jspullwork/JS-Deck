@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 
 import '../protocol/messages.dart';
@@ -132,14 +133,20 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
           ),
         );
 
-    final iconWidget = !hasImage && hasIcon
+    final sw = d.stopwatch;
+    final iconStyle = TextStyle(fontSize: s * 0.40, height: 1.1);
+    final iconWidget = sw != null
         ? Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(d.icon!, style: TextStyle(fontSize: s * 0.40, height: 1.1)),
+              child: _StopwatchText(running: sw.running, elapsedMs: sw.elapsedMs, style: iconStyle),
             ),
           )
-        : null;
+        : !hasImage && hasIcon
+            ? Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(d.icon!, style: iconStyle)),
+              )
+            : null;
 
     // Title over an image sits at the edge; over an emoji it is laid out in a column.
     final Widget body;
@@ -318,5 +325,65 @@ class _Meters extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Stopwatch time to the hundredth, redrawn every frame while running. The PC only sends
+/// state changes (and a resync about once a second), so this costs no extra network traffic.
+class _StopwatchText extends StatefulWidget {
+  final bool running;
+  final int elapsedMs;
+  final TextStyle style;
+
+  const _StopwatchText({required this.running, required this.elapsedMs, required this.style});
+
+  @override
+  State<_StopwatchText> createState() => _StopwatchTextState();
+}
+
+class _StopwatchTextState extends State<_StopwatchText> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker((_) => setState(() {}));
+  final Stopwatch _sinceUpdate = Stopwatch()..start();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.running) _ticker.start();
+  }
+
+  @override
+  void didUpdateWidget(_StopwatchText old) {
+    super.didUpdateWidget(old);
+    if (old.elapsedMs != widget.elapsedMs || old.running != widget.running) {
+      _sinceUpdate
+        ..reset()
+        ..start();
+    }
+    if (widget.running && !_ticker.isActive) _ticker.start();
+    if (!widget.running && _ticker.isActive) _ticker.stop();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+
+  String _format(int ms) {
+    final total = ms ~/ 10; // hundredths
+    final cs = total % 100;
+    final s = (total ~/ 100) % 60;
+    final m = (total ~/ 6000) % 60;
+    final h = total ~/ 360000;
+    return h > 0 ? '$h:${_two(m)}:${_two(s)}:${_two(cs)}' : '${_two(m)}:${_two(s)}:${_two(cs)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = widget.elapsedMs + (widget.running ? _sinceUpdate.elapsedMilliseconds : 0);
+    // Tabular figures keep the digits from jiggling as they change.
+    return Text(_format(ms), style: widget.style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
   }
 }

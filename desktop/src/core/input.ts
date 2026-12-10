@@ -6,6 +6,7 @@
  * (System Settings > Privacy & Security > Accessibility) or key events are silently dropped.
  */
 import type { MediaCommand } from './protocol';
+import { winHotkey, winMedia, winSendInputAvailable } from './win-sendinput';
 
 type NutModule = typeof import('@nut-tree-fork/nut-js');
 
@@ -102,13 +103,32 @@ export interface InputDriver {
 export class NutInputDriver implements InputDriver {
   async hotkey(names: string[]): Promise<void> {
     if (names.length === 0) throw new Error('hotkey has no keys');
+    // Windows: one atomic SendInput batch (see win-sendinput.ts for why).
+    if (winSendInputAvailable()) {
+      winHotkey(names);
+      return;
+    }
     const { keyboard, Key } = loadNut();
     const keys = names.map((n) => (Key as any)[resolveKeyName(n)] as number);
-    await keyboard.pressKey(...keys);
-    await keyboard.releaseKey(...[...keys].reverse());
+    try {
+      await keyboard.pressKey(...keys);
+    } finally {
+      // Always let go, even if pressing failed part-way, so no modifier stays stuck down.
+      for (const k of [...keys].reverse()) {
+        try {
+          await keyboard.releaseKey(k);
+        } catch {
+          /* keep releasing the rest */
+        }
+      }
+    }
   }
 
   async media(command: MediaCommand): Promise<void> {
+    if (winSendInputAvailable()) {
+      winMedia(command);
+      return;
+    }
     const member = MEDIA[command];
     if (!member) throw new Error(`Unknown media command: ${command}`);
     const { keyboard, Key } = loadNut();

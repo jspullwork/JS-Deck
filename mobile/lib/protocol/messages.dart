@@ -26,6 +26,8 @@ class WireKey {
   final bool? toggled;
   /// Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining).
   final double? progress;
+  /// Stopwatch: drawn locally to the hundredth from this state (see DeckKey).
+  final ({bool running, int elapsedMs})? stopwatch;
   /// System usage key: rows of label + percentage (null value = not known yet).
   final List<({String label, double? value})>? meters;
 
@@ -43,6 +45,7 @@ class WireKey {
     this.toggled,
     this.progress,
     this.meters,
+    this.stopwatch,
   });
 
   factory WireKey.fromJson(Map<String, dynamic> j) => WireKey(
@@ -61,6 +64,12 @@ class WireKey {
         meters: (j['meters'] as List?)
             ?.map((m) => (label: (m['label'] as String?) ?? '', value: (m['value'] as num?)?.toDouble()))
             .toList(),
+        stopwatch: j['stopwatch'] == null
+            ? null
+            : (
+                running: (j['stopwatch']['running'] as bool?) ?? false,
+                elapsedMs: (j['stopwatch']['elapsedMs'] as num?)?.toInt() ?? 0,
+              ),
       );
 
   /// Navigation keys change the page; a success check mark would land on the next page.

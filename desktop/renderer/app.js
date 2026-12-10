@@ -156,7 +156,7 @@ function livePreview(k) {
       if (l.format === 'date') return { icon: String(now.getDate()), title: date };
       return { icon: `${p2(now.getHours())}:${p2(now.getMinutes())}${l.format === 'timeSeconds' ? ':' + p2(now.getSeconds()) : ''}`, title: k.title || date };
     case 'timer': return { icon: dur(l.seconds), title: k.title || '타이머', progress: 1 };
-    case 'stopwatch': return { icon: '00:00', title: k.title || '스톱워치' };
+    case 'stopwatch': return { icon: '00:00:00', title: k.title || '스톱워치' };
     case 'system': return { icon: '', title: '', meters: [['CPU', 37], ['MEM', 52], ['GPU', 18]] };
     case 'cpu': return { icon: '37%', title: k.title || 'CPU', progress: 0.37 };
     case 'memory': return { icon: '52%', title: k.title || '메모리', progress: 0.52 };

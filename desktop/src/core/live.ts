@@ -7,7 +7,7 @@ import { spawn, ChildProcess } from 'node:child_process';
 import type { KeyConfig, LiveSpec, WireKey } from './protocol';
 
 /** Fields that override the key's static appearance. */
-export type LiveView = Pick<WireKey, 'icon' | 'title' | 'color' | 'progress' | 'meters'>;
+export type LiveView = Pick<WireKey, 'icon' | 'title' | 'color' | 'progress' | 'meters' | 'stopwatch'>;
 
 interface ClockState {
   running: boolean;
@@ -19,6 +19,16 @@ interface ClockState {
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** mm:ss:cc (hundredths), or h:mm:ss:cc past an hour. */
+export function formatStopwatch(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 10)); // hundredths
+  const cs = total % 100;
+  const s = Math.floor(total / 100) % 60;
+  const m = Math.floor(total / 6000) % 60;
+  const h = Math.floor(total / 360000);
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}:${pad2(cs)}` : `${pad2(m)}:${pad2(s)}:${pad2(cs)}`;
+}
 
 /** mm:ss, or h:mm:ss past an hour. */
 export function formatDuration(ms: number): string {
@@ -208,7 +218,12 @@ export class LiveManager {
         const s = this.state(id);
         const ms = this.elapsed(s, now);
         const status = !s.running && s.elapsedMs > 0 ? '일시정지' : '';
-        return { icon: formatDuration(ms), title: status || title('스톱워치') };
+        // icon: fallback for older phones (updated once a second); newer phones animate from `stopwatch`.
+        return {
+          icon: formatStopwatch(ms),
+          title: status || title('스톱워치'),
+          stopwatch: { running: s.running, elapsedMs: Math.round(ms) },
+        };
       }
       case 'system': {
         const cpu = this.cpuPercent();
