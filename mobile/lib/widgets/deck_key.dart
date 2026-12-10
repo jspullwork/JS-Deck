@@ -261,45 +261,62 @@ class _Meters extends StatelessWidget {
 
   const _Meters({required this.meters, required this.size, required this.color});
 
+  // Laid out once at this fixed design size, then scaled as a whole to fit the key,
+  // so labels never wrap and nothing overflows whatever the key size or orientation.
+  static const double _w = 100;
+  static const double _rowH = 22;
+
   @override
   Widget build(BuildContext context) {
-    final s = size;
-    final style = TextStyle(color: color, fontSize: s * 0.12, fontWeight: FontWeight.w600, height: 1.0);
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (final m in meters)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: s * 0.035),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: s * 0.25,
-                  child: Text(m.label, style: style.copyWith(color: color.withValues(alpha: 0.75))),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(s * 0.02),
-                    child: LinearProgressIndicator(
-                      value: ((m.value ?? 0) / 100).clamp(0.0, 1.0),
-                      minHeight: s * 0.055,
-                      backgroundColor: color.withValues(alpha: 0.15),
-                      valueColor: AlwaysStoppedAnimation(color.withValues(alpha: 0.85)),
+    const style = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.0);
+    return FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(
+        width: _w,
+        height: _rowH * meters.length,
+        child: Column(
+          children: [
+            for (final m in meters)
+              SizedBox(
+                height: _rowH,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 32,
+                      child: Text(
+                        m.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: style.copyWith(color: color.withValues(alpha: 0.75)),
+                      ),
                     ),
-                  ),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: ((m.value ?? 0) / 100).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          backgroundColor: color.withValues(alpha: 0.15),
+                          valueColor: AlwaysStoppedAnimation(color.withValues(alpha: 0.85)),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 30,
+                      child: Text(
+                        m.value == null ? '--' : '${m.value!.round()}%',
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.right,
+                        style: style.copyWith(color: color),
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(
-                  width: s * 0.25,
-                  child: Text(
-                    m.value == null ? '--' : '${m.value!.round()}%',
-                    textAlign: TextAlign.right,
-                    style: style,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
