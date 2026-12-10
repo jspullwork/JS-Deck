@@ -128,12 +128,16 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
           listenable: conn,
           builder: (context, _) {
             final layout = conn.layout;
+            // Landscape: height is the scarce dimension, so the page bar goes on the right.
+            final side = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
             return Stack(
               children: [
-                if (layout != null) Positioned.fill(child: _grid(layout)),
+                if (layout != null) Positioned.fill(child: _grid(layout, side: side)),
                 Positioned(top: 4, left: 4, child: _topBar(layout)),
                 if (layout != null && _hasPages(layout))
-                  Positioned(left: 0, right: 0, bottom: 0, height: _pageBarHeight, child: _pageBar(layout)),
+                  side
+                      ? Positioned(top: 0, bottom: 0, right: 0, width: _pageBarSize, child: _pageBar(layout, vertical: true))
+                      : Positioned(left: 0, right: 0, bottom: 0, height: _pageBarSize, child: _pageBar(layout, vertical: false)),
                 if (conn.status != ConnStatus.connected) Positioned.fill(child: _overlay()),
               ],
             );
@@ -173,13 +177,15 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     );
   }
 
-  static const double _pageBarHeight = 40;
+  /// Thickness of the page bar (height at the bottom, width on the right).
+  static const double _pageBarSize = 48;
 
   bool _hasPages(DeckLayout l) => l.pageIndex != null && (l.pageCount ?? 0) > 1;
 
-  /// ‹ ● ○ ○ › — tap the arrows (or a dot's side) to flip pages. No swipe on the grid:
-  /// keys fire on touch-down, so a swipe would press whatever key it started on.
-  Widget _pageBar(DeckLayout l) {
+  /// Page indicator with arrows: on the right (▲ ● ○ ▼) in landscape, at the bottom (‹ ● ○ ›)
+  /// in portrait. No swipe on the grid: keys fire on touch-down, so a swipe would press
+  /// whatever key it started on.
+  Widget _pageBar(DeckLayout l, {required bool vertical}) {
     final i = l.pageIndex!;
     final n = l.pageCount!;
     Widget arrow(IconData icon, bool enabled, bool next) => IconButton(
@@ -187,47 +193,58 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
           icon: Icon(icon),
           color: Colors.white70,
           disabledColor: Colors.white12,
-          iconSize: 28,
+          iconSize: 32,
           tooltip: next ? '다음 페이지' : '이전 페이지',
         );
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        arrow(Icons.chevron_left, i > 0, false),
-        for (var p = 0; p < n; p++)
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: p == i ? Colors.white : Colors.white24,
-            ),
-          ),
-        arrow(Icons.chevron_right, i < n - 1, true),
-      ],
-    );
+    final dots = [
+      for (var p = 0; p < n; p++)
+        Container(
+          width: 8,
+          height: 8,
+          margin: const EdgeInsets.all(4),
+          decoration: BoxDecoration(shape: BoxShape.circle, color: p == i ? Colors.white : Colors.white24),
+        ),
+    ];
+    return vertical
+        ? Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              arrow(Icons.keyboard_arrow_up, i > 0, false),
+              ...dots,
+              arrow(Icons.keyboard_arrow_down, i < n - 1, true),
+            ],
+          )
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              arrow(Icons.chevron_left, i > 0, false),
+              ...dots,
+              arrow(Icons.chevron_right, i < n - 1, true),
+            ],
+          );
   }
 
   /// Lays the grid out to fill the screen. In portrait a wide deck is transposed
   /// (columns become rows) so keys stay large, the way phones are usually held.
-  Widget _grid(DeckLayout layout) {
+  Widget _grid(DeckLayout layout, {required bool side}) {
     return LayoutBuilder(builder: (context, box) {
       const pad = 12.0;
       const topInset = 28.0; // room for the top bar
-      final bottomInset = _hasPages(layout) ? _pageBarHeight : 0.0;
+      final pages = _hasPages(layout);
+      final bottomInset = pages && !side ? _pageBarSize : 0.0;
+      final rightInset = pages && side ? _pageBarSize : 0.0;
       final portrait = box.maxHeight > box.maxWidth;
       final transpose = portrait && layout.cols > layout.rows;
       final rows = transpose ? layout.cols : layout.rows;
       final cols = transpose ? layout.rows : layout.cols;
-      final availW = box.maxWidth - pad * 2;
+      final availW = box.maxWidth - pad * 2 - rightInset;
       final availH = box.maxHeight - pad * 2 - topInset - bottomInset;
       // gap = 10% of key size: size*cols + 0.1*size*(cols-1) = avail
       final size = min(availW / (cols + 0.1 * (cols - 1)), availH / (rows + 0.1 * (rows - 1)));
       final gap = size * 0.1;
 
       return Padding(
-        padding: EdgeInsets.only(top: topInset, bottom: bottomInset),
+        padding: EdgeInsets.only(top: topInset, bottom: bottomInset, right: rightInset),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -1,0 +1,220 @@
+{
+  "format": "jsdeck-profile",
+  "version": 1,
+  "exportedAt": "2026-12-10T06:26:52.302Z",
+  "profile": {
+    "id": "default",
+    "name": "Default",
+    "rows": 3,
+    "cols": 5,
+    "homePageId": "home",
+    "pageOrder": [
+      "home",
+      "page2"
+    ],
+    "pages": {
+      "home": {
+        "id": "home",
+        "name": "Home",
+        "keys": {
+          "0": {
+            "title": "Copy",
+            "icon": "📋",
+            "color": "#2d6cdf",
+            "action": {
+              "type": "hotkey",
+              "keys": [
+                "mod",
+                "c"
+              ]
+            }
+          },
+          "1": {
+            "title": "Paste",
+            "icon": "📥",
+            "color": "#2d6cdf",
+            "action": {
+              "type": "hotkey",
+              "keys": [
+                "mod",
+                "v"
+              ]
+            }
+          },
+          "2": {
+            "title": "Undo",
+            "icon": "↩️",
+            "color": "#555c66",
+            "action": {
+              "type": "hotkey",
+              "keys": [
+                "mod",
+                "z"
+              ]
+            },
+            "longAction": {
+              "type": "hotkey",
+              "keys": [
+                "ctrl",
+                "y"
+              ]
+            }
+          },
+          "3": {
+            "title": "Browser",
+            "icon": "🌐",
+            "color": "#1f8a5b",
+            "action": {
+              "type": "open",
+              "target": "https://www.google.com"
+            }
+          },
+          "4": {
+            "title": "Media",
+            "icon": "🎵",
+            "color": "#7a3fd1",
+            "action": {
+              "type": "page",
+              "pageId": "media"
+            }
+          },
+          "5": {
+            "title": "Play/Pause",
+            "icon": "⏯️",
+            "color": "#333842",
+            "action": {
+              "type": "media",
+              "command": "playpause"
+            }
+          },
+          "6": {
+            "title": "Vol -",
+            "icon": "🔉",
+            "color": "#333842",
+            "action": {
+              "type": "media",
+              "command": "voldown"
+            }
+          },
+          "7": {
+            "title": "Vol +",
+            "icon": "🔊",
+            "color": "#333842",
+            "action": {
+              "type": "media",
+              "command": "volup"
+            }
+          },
+          "8": {
+            "title": "소리 켜짐",
+            "icon": "🔊",
+            "color": "#333842",
+            "action": {
+              "type": "media",
+              "command": "mute"
+            },
+            "toggle": {
+              "title": "음소거",
+              "icon": "🔇",
+              "color": "#8a2d2d",
+              "action": {
+                "type": "media",
+                "command": "mute"
+              }
+            }
+          },
+          "9": {
+            "title": "Hello",
+            "icon": "👋",
+            "color": "#c2571a",
+            "action": {
+              "type": "text",
+              "text": "안녕하세요! Hello from JS-Deck"
+            }
+          },
+          "14": {
+            "title": "다음 페이지",
+            "icon": "➡️",
+            "color": "#555c66",
+            "action": {
+              "type": "pageNext"
+            }
+          }
+        }
+      },
+      "page2": {
+        "id": "page2",
+        "name": "페이지 2",
+        "keys": {
+          "0": {
+            "title": "이전 페이지",
+            "icon": "⬅️",
+            "color": "#555c66",
+            "action": {
+              "type": "pagePrev"
+            }
+          },
+          "1": {
+            "title": "계산기",
+            "icon": "🧮",
+            "color": "#1f8a5b",
+            "action": {
+              "type": "open",
+              "target": "calc.exe"
+            }
+          }
+        }
+      },
+      "media": {
+        "id": "media",
+        "name": "Media",
+        "keys": {
+          "0": {
+            "title": "Back",
+            "icon": "⬅️",
+            "color": "#555c66",
+            "action": {
+              "type": "back"
+            }
+          },
+          "1": {
+            "title": "Prev",
+            "icon": "⏮️",
+            "color": "#7a3fd1",
+            "action": {
+              "type": "media",
+              "command": "prev"
+            }
+          },
+          "2": {
+            "title": "Play/Pause",
+            "icon": "⏯️",
+            "color": "#7a3fd1",
+            "action": {
+              "type": "media",
+              "command": "playpause"
+            }
+          },
+          "3": {
+            "title": "Next",
+            "icon": "⏭️",
+            "color": "#7a3fd1",
+            "action": {
+              "type": "media",
+              "command": "next"
+            }
+          },
+          "4": {
+            "title": "Stop",
+            "icon": "⏹️",
+            "color": "#7a3fd1",
+            "action": {
+              "type": "media",
+              "command": "stop"
+            }
+          }
+        }
+      }
+    }
+  }
+}

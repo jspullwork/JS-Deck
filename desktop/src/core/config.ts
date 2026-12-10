@@ -54,8 +54,11 @@ export function defaultProfile(): Profile {
             icon: '↩️',
             color: '#555c66',
             action: { type: 'hotkey', keys: ['mod', 'z'] },
-            // Hold for Redo.
-            longAction: { type: 'hotkey', keys: ['mod', 'shift', 'z'] },
+            // Hold for Redo: Ctrl+Y on Windows (Notepad etc. ignore Ctrl+Shift+Z), Cmd+Shift+Z on macOS.
+            longAction: {
+              type: 'hotkey',
+              keys: process.platform === 'darwin' ? ['cmd', 'shift', 'z'] : ['ctrl', 'y'],
+            },
           },
           '3': { title: 'Browser', icon: '🌐', color: '#1f8a5b', action: { type: 'open', target: 'https://www.google.com' } },
           '4': { title: 'Media', icon: '🎵', color: '#7a3fd1', action: { type: 'page', pageId: 'media' } },
