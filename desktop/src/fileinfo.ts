@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { commandFile } from './core/command';
+import { commandFile, parseCommand, ParsedCommand } from './core/command';
 
 export interface FileKeyInfo {
   /** What the key should open (the shortcut itself for .lnk, so its args/working dir are kept). */
@@ -178,14 +178,113 @@ function iconToKeyImage(icon: Electron.NativeImage): string {
   return trimTransparent(icon).resize({ width: KEY_IMAGE_SIZE, height: KEY_IMAGE_SIZE, quality: 'best' }).toDataURL();
 }
 
+// ---------- icons for targets with arguments ----------
+
+const normPath = (p: string) => path.win32.normalize(expandEnv(p.trim().replace(/^"(.*)"$/, '$1'))).toLowerCase();
+const normArgs = (a: string) => a.trim().replace(/\s+/g, ' ');
+
+/** Start-menu and desktop folders where installers put shortcuts. */
+function shortcutFolders(): string[] {
+  const e = process.env;
+  return [
+    e.APPDATA && path.join(e.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    e.PROGRAMDATA && path.join(e.PROGRAMDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    e.USERPROFILE && path.join(e.USERPROFILE, 'Desktop'),
+    e.PUBLIC && path.join(e.PUBLIC, 'Desktop'),
+  ].filter((d): d is string => !!d && fs.existsSync(d));
+}
+
+function listShortcuts(dir: string, depth = 0, out: string[] = []): string[] {
+  if (depth > 4) return out;
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const ent of entries) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) listShortcuts(full, depth + 1, out);
+    else if (/\.lnk$/i.test(ent.name)) out.push(full);
+  }
+  return out;
+}
+
+/**
+ * A shortcut that runs exactly this program with these arguments (e.g. the "Chrome 앱" shortcut
+ * for a Chrome web app). Its icon and name are what the user expects to see.
+ */
+function findMatchingShortcut(cmd: ParsedCommand): string | null {
+  if (process.platform !== 'win32') return null;
+  const file = normPath(cmd.file);
+  const args = normArgs(cmd.args);
+  for (const dir of shortcutFolders()) {
+    for (const lnk of listShortcuts(dir)) {
+      try {
+        const link = shell.readShortcutLink(lnk);
+        if (link.target && normPath(link.target) === file && normArgs(link.args ?? '') === args) return lnk;
+      } catch {
+        /* unreadable shortcut */
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Chromium web apps ("--app-id=…"): the browser keeps each app's icon at
+ *   <User Data>\<profile>\Web Applications\_crx_<app-id>\<App Name>.ico
+ */
+function chromiumAppIcon(cmd: ParsedCommand): { ico: string; title: string } | null {
+  const appId = /--app-id=([a-p]{32})/i.exec(cmd.args)?.[1];
+  const local = process.env.LOCALAPPDATA;
+  if (!appId || !local) return null;
+  const prof = /--profile-directory=(?:"([^"]+)"|(\S+))/i.exec(cmd.args);
+  const profile = prof?.[1] ?? prof?.[2] ?? 'Default';
+  const browsers = [
+    ['Google', 'Chrome'],
+    ['Microsoft', 'Edge'],
+    ['Google', 'Chrome Beta'],
+    ['BraveSoftware', 'Brave-Browser'],
+  ];
+  // Look in the browser the command belongs to first.
+  const exe = cmd.file.toLowerCase();
+  browsers.sort((a, b) => Number(exe.includes(b[1].toLowerCase())) - Number(exe.includes(a[1].toLowerCase())));
+  for (const [vendor, name] of browsers) {
+    const dir = path.join(local, vendor, name, 'User Data', profile, 'Web Applications', `_crx_${appId}`);
+    try {
+      const ico = fs.readdirSync(dir).find((f) => /\.ico$/i.test(f));
+      if (ico) return { ico: path.join(dir, ico), title: ico.replace(/\.ico$/i, '') };
+    } catch {
+      /* not this browser / profile */
+    }
+  }
+  return null;
+}
+
 export async function describeFile(p: string): Promise<FileKeyInfo> {
-  // A target with arguments ("app.exe --flag") takes its icon and title from the program part.
+  // A target with arguments ("app.exe --flag") takes its icon and title from the program part,
+  // unless a better match is known: a shortcut with the same command, or a browser web-app icon.
   const file = commandFile(p);
   if (!file || !fs.existsSync(file)) throw new Error(`파일을 찾을 수 없습니다: ${file || p}`);
-  const icon = await iconFor(shortcutIconSource(file));
+  const cmd = parseCommand(p);
+  let iconSource = shortcutIconSource(file);
+  let title = cleanTitle(file);
+  if (cmd) {
+    const lnk = findMatchingShortcut(cmd);
+    const app = lnk ? null : chromiumAppIcon(cmd);
+    if (lnk) {
+      iconSource = shortcutIconSource(lnk);
+      title = cleanTitle(lnk);
+    } else if (app) {
+      iconSource = app.ico;
+      title = app.title;
+    }
+  }
+  const icon = await iconFor(iconSource);
   return {
     target: p,
-    title: cleanTitle(file),
+    title,
     image: icon ? iconToKeyImage(icon) : undefined,
   };
 }

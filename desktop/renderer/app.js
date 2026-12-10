@@ -310,6 +310,7 @@ function applyOpenKey(index, info, onPage = pageId) {
   k.title = info.title;
   if (info.image) {
     k.image = info.image;
+    k.iconAuto = true;
     k.icon = '';
   }
   if (!k.icon && !k.image && /^https?:/i.test(info.target)) k.icon = '🌐';
@@ -797,7 +798,9 @@ $('f-image').onclick = async () => {
   try {
     const dataUrl = await api.pickImage();
     if (!dataUrl) return;
-    ensureKey().image = dataUrl;
+    const picked = ensureKey();
+    picked.image = dataUrl;
+    delete picked.iconAuto; // the user's own picture: never replace it automatically
     $('f-image-clear').hidden = false;
     renderGrid();
     renderPreview();
@@ -807,7 +810,9 @@ $('f-image').onclick = async () => {
   }
 };
 $('f-image-clear').onclick = () => {
-  delete ensureKey().image;
+  const cleared = ensureKey();
+  delete cleared.image;
+  delete cleared.iconAuto;
   $('f-image-clear').hidden = true;
   renderGrid();
   renderPreview();
@@ -827,6 +832,7 @@ $('f-refresh-icon').onclick = async () => {
     }
     const k = ensureKey();
     k.image = info.image;
+    k.iconAuto = true;
     k.icon = '';
     $('f-icon').value = '';
     setVisualMode('image');
@@ -839,6 +845,35 @@ $('f-refresh-icon').onclick = async () => {
     $('f-error').textContent = cleanErr(e);
   }
 };
+
+/**
+ * A path typed (or pasted) into the target field gets its icon and name automatically once the
+ * field is left / Enter is pressed — unless the key shows a picture the user chose themselves.
+ */
+$('f-target').addEventListener('change', async () => {
+  const target = $('f-target').value.trim();
+  if (!target || /^[a-z][a-z0-9+.-]*:\/\//i.test(target)) return; // URLs have no file icon
+  const onPage = pageId;
+  const index = selected;
+  const k = draft.pages[onPage]?.keys[index];
+  if (!k || (k.image && !k.iconAuto)) return;
+  let info;
+  try {
+    info = await api.describeFile(target);
+  } catch {
+    return; // not an existing file (yet): leave the key as it is
+  }
+  if (draft.pages[onPage]?.keys[index] !== k || $('f-target').value.trim() !== target) return; // moved on
+  if (info.image) {
+    k.image = info.image;
+    k.iconAuto = true;
+    k.icon = '';
+  }
+  if (!k.title) k.title = info.title;
+  if (selected === index && pageId === onPage) renderEditor();
+  renderGrid();
+  scheduleSave();
+});
 
 $('f-browse').onclick = async () => {
   try {
