@@ -61,6 +61,11 @@ function renderSidebar() {
   $('addresses').textContent = state.addresses.length ? state.addresses.map((a) => `${a}:${state.port}`).join('\n') : '네트워크 없음';
   renderExpiry();
 
+  $('set-autostart').checked = !!state.settings?.openAtLogin;
+  $('set-autostart-label').textContent =
+    state.platform === 'win32' ? 'Windows 시작 시 자동 실행' : state.platform === 'darwin' ? '로그인 시 자동 실행' : '시작 시 자동 실행';
+  $('set-autostart-note').hidden = !!state.settings?.openAtLoginAvailable;
+
   const list = $('devices');
   list.replaceChildren();
   if (state.devices.length === 0) {
@@ -96,6 +101,7 @@ function renderExpiry() {
 }
 
 $('rotate-code').onclick = () => api.rotatePairing();
+$('set-autostart').onchange = (e) => api.setOpenAtLogin(e.target.checked);
 $('server-name').addEventListener('change', async (e) => {
   try {
     await api.renameServer(e.target.value);
@@ -176,7 +182,7 @@ function renderGrid() {
       renderEditor();
     };
     el.draggable = true;
-    el.ondragstart = (e) => e.dataTransfer.setData('text/plain', String(i));
+    el.ondragstart = (e) => e.dataTransfer.setData('application/x-jsdeck-key', String(i));
     el.ondragover = (e) => {
       e.preventDefault();
       el.classList.add('dragover');
@@ -184,12 +190,69 @@ function renderGrid() {
     el.ondragleave = () => el.classList.remove('dragover');
     el.ondrop = (e) => {
       e.preventDefault();
-      const from = Number(e.dataTransfer.getData('text/plain'));
+      el.classList.remove('dragover');
+      // 1) a file / app / shortcut from Explorer or Finder
+      const file = e.dataTransfer.files?.[0];
+      if (file) {
+        dropFile(i, api.pathForFile(file));
+        return;
+      }
+      // 2) a URL dragged from a browser
+      const uri = (e.dataTransfer.getData('text/uri-list') || '').split('\n').find((l) => l && !l.startsWith('#'));
+      if (uri && /^https?:\/\//i.test(uri.trim())) {
+        dropUrl(i, uri.trim());
+        return;
+      }
+      // 3) another key: swap positions
+      const from = Number(e.dataTransfer.getData('application/x-jsdeck-key'));
       if (Number.isInteger(from) && from !== i) swapKeys(from, i);
     };
     grid.append(el);
   }
 }
+
+/**
+ * Applies { target, title, image? } to key `index` as an "open" action.
+ * `onPage` is the page the user dropped on (icon extraction is async; they may have switched pages).
+ */
+function applyOpenKey(index, info, onPage = pageId) {
+  const page = draft.pages[onPage];
+  if (!page) return;
+  const keys = page.keys;
+  const k = keys[index] ?? DEFAULT_KEY();
+  k.action = { type: 'open', target: info.target };
+  k.title = info.title;
+  if (info.image) {
+    k.image = info.image;
+    k.icon = '';
+  }
+  if (!k.icon && !k.image && /^https?:/i.test(info.target)) k.icon = '🌐';
+  keys[index] = k;
+  if (onPage === pageId) selected = index;
+  renderGrid();
+  renderEditor();
+  scheduleSave();
+}
+
+async function dropFile(index, filePath) {
+  if (!filePath) return;
+  const onPage = pageId;
+  try {
+    applyOpenKey(index, await api.describeFile(filePath), onPage);
+  } catch (e) {
+    $('save-status').textContent = '등록 실패: ' + cleanErr(e);
+  }
+}
+
+async function dropUrl(index, url) {
+  const onPage = pageId;
+  const info = await api.describeUrl(url);
+  applyOpenKey(index, { ...info, image: undefined }, onPage);
+}
+
+// Dropping a file outside a key must not navigate the window to that file.
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => e.preventDefault());
 
 function swapKeys(a, b) {
   const keys = draft.pages[pageId].keys;
@@ -333,8 +396,8 @@ function renderEditor() {
   $('f-text-method').value = a.type === 'text' ? a.method ?? 'paste' : 'paste';
   $('f-target').value = a.type === 'open' ? a.target : '';
   $('f-media').value = a.type === 'media' ? a.command : 'playpause';
-  $('f-multi').value = a.type === 'multi' ? JSON.stringify(a.steps, null, 2) : '[]';
-  $('f-multi-delay').value = a.type === 'multi' ? a.delayMs ?? 0 : 0;
+  multiSteps = a.type === 'multi' ? normalizeSteps(a) : [];
+  renderSteps();
   const pageSel = $('f-page');
   pageSel.replaceChildren(
     ...Object.values(draft.pages)
@@ -384,16 +447,9 @@ function readAction(type) {
     case 'page':
       if (!$('f-page').value) throw new Error('이동할 페이지가 없습니다. 새 폴더 페이지를 만드세요');
       return { type, pageId: $('f-page').value };
-    case 'multi': {
-      let steps;
-      try {
-        steps = JSON.parse($('f-multi').value || '[]');
-      } catch {
-        throw new Error('JSON 형식이 올바르지 않습니다');
-      }
-      if (!Array.isArray(steps)) throw new Error('배열이어야 합니다');
-      return { type, steps, delayMs: Number($('f-multi-delay').value) || 0 };
-    }
+    case 'multi':
+      multiSteps.forEach((s, i) => validateStep(s, i + 1));
+      return { type, steps: structuredClone(multiSteps) };
   }
   return { type: 'none' };
 }
@@ -452,11 +508,12 @@ $('f-image-clear').onclick = () => {
   scheduleSave();
 };
 $('f-browse').onclick = async () => {
-  const p = await api.pickTarget();
-  if (!p) return;
-  $('f-target').value = p;
-  if (!$('f-title').value) $('f-title').value = p.split(/[\\/]/).pop().replace(/\.(exe|app|lnk)$/i, '');
-  commitFromForm();
+  try {
+    const info = await api.pickTarget();
+    if (info) applyOpenKey(selected, info);
+  } catch (e) {
+    $('f-error').textContent = cleanErr(e);
+  }
 };
 $('f-page-new').onclick = async () => {
   const name = await ask('새 폴더 페이지 이름', $('f-title').value || '폴더');
@@ -501,12 +558,23 @@ const CODE_NAMES = {
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';',
   Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', PrintScreen: 'printscreen',
 };
-let recording = false;
-$('f-record').onclick = () => {
-  recording = !recording;
-  $('f-record').classList.toggle('recording', recording);
-  $('f-record').textContent = recording ? '키를 누르세요…' : '녹화';
-};
+/** Active recording: { input, button }. The combo is written to input and an 'input' event fired. */
+let recording = null;
+function stopRecording() {
+  if (!recording) return;
+  recording.button.classList.remove('recording');
+  recording.button.textContent = '녹화';
+  recording = null;
+}
+function toggleRecording(input, button) {
+  const same = recording && recording.button === button;
+  stopRecording();
+  if (same) return;
+  recording = { input, button };
+  button.classList.add('recording');
+  button.textContent = '키를 누르세요…';
+}
+$('f-record').onclick = () => toggleRecording($('f-hotkey'), $('f-record'));
 window.addEventListener(
   'keydown',
   (e) => {
@@ -525,14 +593,161 @@ window.addEventListener(
     if (e.metaKey) mods.push(state.platform === 'darwin' ? 'cmd' : 'win');
     if (e.altKey) mods.push('alt');
     if (e.shiftKey) mods.push('shift');
-    $('f-hotkey').value = [...mods, main].join('+');
-    recording = false;
-    $('f-record').classList.remove('recording');
-    $('f-record').textContent = '녹화';
-    commitFromForm();
+    const { input } = recording;
+    input.value = [...mods, main].join('+');
+    stopRecording();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   },
   true,
 );
+
+// ---------------- multi-action step editor ----------------
+
+let multiSteps = [];
+
+const STEP_LABELS = { hotkey: '단축키', text: '텍스트 입력', open: '열기', media: '미디어', delay: '대기' };
+const MEDIA_LABELS = {
+  playpause: '재생 / 일시정지', next: '다음 트랙', prev: '이전 트랙', stop: '정지',
+  volup: '볼륨 +', voldown: '볼륨 -', mute: '음소거',
+};
+
+function newStep(type) {
+  switch (type) {
+    case 'hotkey': return { type, keys: [] };
+    case 'text': return { type, text: '', method: 'paste' };
+    case 'open': return { type, target: '' };
+    case 'media': return { type, command: 'playpause' };
+    case 'delay': return { type, ms: 500 };
+  }
+  return { type: 'none' };
+}
+
+/** Converts a stored multi action to an editable list (legacy delayMs becomes explicit delay steps). */
+function normalizeSteps(a) {
+  const steps = structuredClone(a.steps ?? []);
+  if (!a.delayMs) return steps;
+  const out = [];
+  steps.forEach((s, i) => {
+    if (i > 0) out.push({ type: 'delay', ms: a.delayMs });
+    out.push(s);
+  });
+  return out;
+}
+
+function validateStep(s, n) {
+  if (s.type === 'hotkey' && !s.keys.length) throw new Error(`${n}번 단계: 키 조합을 입력하세요`);
+  if (s.type === 'open' && !s.target) throw new Error(`${n}번 단계: 열 대상을 입력하세요`);
+  if (s.type === 'delay' && !(s.ms >= 0 && s.ms <= 60000)) throw new Error(`${n}번 단계: 대기 시간은 0~60000ms`);
+}
+
+function el(tag, props = {}, children = []) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  e.append(...children);
+  return e;
+}
+
+/** Builds the field editor for one step; `changed()` commits without re-rendering (keeps focus). */
+function stepFields(s, changed) {
+  switch (s.type) {
+    case 'hotkey': {
+      const input = el('input', { className: 'mono grow', placeholder: 'mod+shift+s', value: s.keys.join('+') });
+      input.oninput = () => {
+        s.keys = input.value.split('+').map((x) => x.trim()).filter(Boolean);
+        changed();
+      };
+      const rec = el('button', { type: 'button', textContent: '녹화' });
+      rec.onclick = () => toggleRecording(input, rec);
+      return el('div', { className: 'row gap' }, [input, rec]);
+    }
+    case 'text': {
+      const ta = el('textarea', { rows: 2, value: s.text });
+      ta.oninput = () => {
+        s.text = ta.value;
+        changed();
+      };
+      const method = el('select', {}, [
+        el('option', { value: 'paste', textContent: '클립보드 붙여넣기 (모든 언어)' }),
+        el('option', { value: 'type', textContent: '키 입력 (영문만)' }),
+      ]);
+      method.value = s.method ?? 'paste';
+      method.oninput = () => {
+        s.method = method.value;
+        changed();
+      };
+      return el('div', {}, [ta, method]);
+    }
+    case 'open': {
+      const input = el('input', { className: 'grow', placeholder: 'https://… 또는 파일/앱 경로', value: s.target });
+      input.oninput = () => {
+        s.target = input.value.trim();
+        changed();
+      };
+      const browse = el('button', { type: 'button', textContent: '찾기…' });
+      browse.onclick = async () => {
+        const info = await api.pickTarget();
+        if (!info) return;
+        s.target = info.target;
+        input.value = info.target;
+        changed();
+      };
+      return el('div', { className: 'row gap' }, [input, browse]);
+    }
+    case 'media': {
+      const sel = el('select', { className: 'grow' }, Object.entries(MEDIA_LABELS).map(([v, t]) => el('option', { value: v, textContent: t })));
+      sel.value = s.command;
+      sel.oninput = () => {
+        s.command = sel.value;
+        changed();
+      };
+      return sel;
+    }
+    case 'delay': {
+      const input = el('input', { type: 'number', min: 0, max: 60000, step: 100, value: s.ms, style: 'width:100px' });
+      input.oninput = () => {
+        s.ms = Number(input.value) || 0;
+        changed();
+      };
+      return el('div', { className: 'row gap' }, [input, el('span', { className: 'muted small', textContent: 'ms 기다림' })]);
+    }
+  }
+  return el('span', { className: 'muted small', textContent: `지원하지 않는 단계: ${s.type}` });
+}
+
+function renderSteps() {
+  const list = $('multi-steps');
+  list.replaceChildren();
+  multiSteps.forEach((s, i) => {
+    const btn = (text, title, onclick, disabled = false) => {
+      const b = el('button', { type: 'button', textContent: text, title, disabled });
+      b.onclick = onclick;
+      return b;
+    };
+    const move = (d) => () => {
+      const [x] = multiSteps.splice(i, 1);
+      multiSteps.splice(i + d, 0, x);
+      renderSteps();
+      commitFromForm();
+    };
+    const head = el('div', { className: 'step-head' }, [
+      el('span', { className: 'kind', textContent: STEP_LABELS[s.type] ?? s.type }),
+      btn('↑', '위로', move(-1), i === 0),
+      btn('↓', '아래로', move(1), i === multiSteps.length - 1),
+      btn('✕', '삭제', () => {
+        multiSteps.splice(i, 1);
+        renderSteps();
+        commitFromForm();
+      }),
+    ]);
+    list.append(el('li', { className: 'step' + (s.type === 'delay' ? ' delay' : '') }, [head, stepFields(s, commitFromForm)]));
+  });
+}
+
+$('multi-add').onclick = () => {
+  multiSteps.push(newStep($('multi-add-type').value));
+  renderSteps();
+  commitFromForm();
+};
 
 new ResizeObserver(() => draft && renderGrid()).observe(document.querySelector('.deck-wrap'));
 

@@ -8,6 +8,24 @@ import * as path from 'node:path';
 import { DeckApp } from './core/app';
 import { lanAddresses } from './core/net';
 import type { Profile } from './core/protocol';
+import { describeFile, describeUrl } from './fileinfo';
+
+/** Launched by the OS at login: start quietly in the tray. */
+const START_HIDDEN = process.argv.includes('--hidden');
+
+/**
+ * Registers/unregisters start-at-login. Only for installed builds: in development the
+ * executable is the generic electron.exe, which must not be added to the user's startup.
+ */
+function applyLoginItem(enabled: boolean): void {
+  if (!app.isPackaged) return;
+  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+}
+
+function loginItemEnabled(): boolean {
+  if (!app.isPackaged) return deck.config.get().openAtLogin;
+  return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+}
 
 let deck: DeckApp;
 let win: BrowserWindow | null = null;
@@ -61,6 +79,11 @@ async function snapshot() {
     sessions: deck.server.sessionList(),
     pairing: { code: pairing.code, expiresAt: pairing.expiresAt, qr: await deck.pairingQrDataUrl() },
     platform: process.platform,
+    settings: {
+      openAtLogin: loginItemEnabled(),
+      // Start-at-login can only be registered for installed builds.
+      openAtLoginAvailable: app.isPackaged,
+    },
   };
 }
 
@@ -103,7 +126,8 @@ function showWindow() {
     win.webContents.once('did-finish-load', () =>
       setTimeout(async () => {
         if (process.env.JSDECK_SCREENSHOT_JS) {
-          await win!.webContents.executeJavaScript(process.env.JSDECK_SCREENSHOT_JS);
+          const result = await win!.webContents.executeJavaScript(process.env.JSDECK_SCREENSHOT_JS);
+          if (result !== undefined) console.log('[screenshot-js]', result);
           await new Promise((r) => setTimeout(r, 300));
         }
         const img = await win!.webContents.capturePage();
@@ -157,7 +181,17 @@ function registerIpc() {
     // On macOS let users pick the .app bundle itself.
     const appIdx = p.indexOf('.app/');
     if (appIdx > 0) p = p.slice(0, appIdx + 4);
-    return fs.existsSync(p) ? p : null;
+    if (!fs.existsSync(p)) return null;
+    return describeFile(p);
+  });
+  // A file dropped from Explorer/Finder, or a URL dragged from a browser.
+  ipcMain.handle('file:describe', (_e, p: string) => describeFile(String(p)));
+  ipcMain.handle('url:describe', (_e, url: string) => describeUrl(String(url)));
+  ipcMain.handle('settings:openAtLogin', (_e, enabled: boolean) => {
+    deck.config.update((cfg) => {
+      cfg.openAtLogin = !!enabled;
+    });
+    applyLoginItem(!!enabled);
   });
   ipcMain.handle('action:test', async (_e, action) => {
     const { ActionRunner } = await import('./core/actions');
@@ -166,7 +200,8 @@ function registerIpc() {
 }
 
 async function boot() {
-  if (!app.requestSingleInstanceLock()) {
+  // Screenshot runs (dev aid) may run next to a normal instance.
+  if (!process.env.JSDECK_SCREENSHOT && !app.requestSingleInstanceLock()) {
     app.quit();
     return;
   }
@@ -179,7 +214,12 @@ async function boot() {
     app.dock?.hide();
   }
 
-  deck = new DeckApp({ dataDir: app.getPath('userData'), opener: electronOpener, dryRun: process.env.JSDECK_DRY_RUN === '1' });
+  deck = new DeckApp({
+    // JSDECK_DATA_DIR lets tests use a throwaway config instead of the real one.
+    dataDir: process.env.JSDECK_DATA_DIR ?? app.getPath('userData'),
+    opener: electronOpener,
+    dryRun: process.env.JSDECK_DRY_RUN === '1',
+  });
   registerIpc();
   deck.config.on('change', pushState);
   deck.pairing.on('change', pushState);
@@ -197,14 +237,17 @@ async function boot() {
   tray.setToolTip('JS-Deck');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Open JS-Deck', click: showWindow },
+      { label: 'JS-Deck 열기', click: showWindow },
       { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() },
+      { label: '종료', click: () => app.quit() },
     ]),
   );
   tray.on('click', showWindow);
 
-  showWindow();
+  // Keep the OS login item in sync with the saved setting (default: on).
+  applyLoginItem(deck.config.get().openAtLogin);
+
+  if (!START_HIDDEN) showWindow();
 
   app.on('before-quit', () => {
     quitting = true;

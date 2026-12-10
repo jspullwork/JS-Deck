@@ -50,6 +50,9 @@ export class ActionRunner {
         return nav.goToPage(action.pageId);
       case 'back':
         return nav.goBack();
+      case 'delay':
+        await sleep(Math.max(0, Math.min(Number(action.ms) || 0, 60_000)));
+        return;
       case 'multi': {
         if (depth >= MAX_MULTI_DEPTH) throw new Error('multi action nested too deeply');
         for (const [i, step] of action.steps.entries()) {

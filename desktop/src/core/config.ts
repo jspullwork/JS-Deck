@@ -11,6 +11,8 @@ export interface AppConfig {
   port: number;
   profile: Profile;
   devices: PairedDevice[];
+  /** Start with the OS login (installed builds only). */
+  openAtLogin: boolean;
 }
 
 export function defaultProfile(): Profile {
@@ -59,6 +61,7 @@ function defaultConfig(): AppConfig {
     port: DEFAULT_PORT,
     profile: defaultProfile(),
     devices: [],
+    openAtLogin: true,
   };
 }
 

@@ -24,7 +24,12 @@ export type KeyAction =
   | { type: 'page'; pageId: string }
   /** Navigate back to the previous page. */
   | { type: 'back' }
-  /** Run several actions in order. */
+  /** Wait before the next step (used inside multi actions). */
+  | { type: 'delay'; ms: number }
+  /**
+   * Run several actions in order. `delayMs` is a legacy gap applied between every step;
+   * new configs use explicit `delay` steps instead.
+   */
   | { type: 'multi'; steps: KeyAction[]; delayMs?: number };
 
 export interface KeyConfig {

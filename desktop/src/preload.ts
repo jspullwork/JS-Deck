@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('jsdeck', {
   getState: () => ipcRenderer.invoke('state:get'),
@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld('jsdeck', {
   revokeDevice: (deviceId: string) => ipcRenderer.invoke('device:revoke', deviceId),
   rotatePairing: () => ipcRenderer.invoke('pairing:rotate'),
   pickImage: () => ipcRenderer.invoke('dialog:image'),
+  /** Opens a file picker; resolves to { target, title, image? } or null. */
   pickTarget: () => ipcRenderer.invoke('dialog:target'),
+  /** Local path of a File from a drag & drop event (File.path no longer exists in Electron). */
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
+  describeFile: (path: string) => ipcRenderer.invoke('file:describe', path),
+  describeUrl: (url: string) => ipcRenderer.invoke('url:describe', url),
+  setOpenAtLogin: (enabled: boolean) => ipcRenderer.invoke('settings:openAtLogin', enabled),
   testAction: (action: unknown) => ipcRenderer.invoke('action:test', action),
 });
