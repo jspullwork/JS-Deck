@@ -9,6 +9,7 @@ import { DeckApp } from './core/app';
 import { lanAddresses } from './core/net';
 import type { Profile, ProfileFile } from './core/protocol';
 import { validateProfile } from './core/config';
+import { parseCommand, runCommand } from './core/command';
 import { describeFile, describeUrl, KEY_IMAGE_SIZE } from './fileinfo';
 
 /** Launched by the OS at login: start quietly in the tray. */
@@ -38,6 +39,9 @@ const electronOpener = async (target: string) => {
     await shell.openExternal(target);
     return;
   }
+  // "C:\...\app.exe --flag=value": start the program with those arguments.
+  const cmd = parseCommand(target);
+  if (cmd) return runCommand(cmd);
   const err = await shell.openPath(target);
   if (err) throw new Error(err);
 };

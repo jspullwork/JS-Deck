@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { commandFile } from './core/command';
 
 export interface FileKeyInfo {
   /** What the key should open (the shortcut itself for .lnk, so its args/working dir are kept). */
@@ -178,11 +179,13 @@ function iconToKeyImage(icon: Electron.NativeImage): string {
 }
 
 export async function describeFile(p: string): Promise<FileKeyInfo> {
-  if (!p || !fs.existsSync(p)) throw new Error(`파일을 찾을 수 없습니다: ${p}`);
-  const icon = await iconFor(shortcutIconSource(p));
+  // A target with arguments ("app.exe --flag") takes its icon and title from the program part.
+  const file = commandFile(p);
+  if (!file || !fs.existsSync(file)) throw new Error(`파일을 찾을 수 없습니다: ${file || p}`);
+  const icon = await iconFor(shortcutIconSource(file));
   return {
     target: p,
-    title: cleanTitle(p),
+    title: cleanTitle(file),
     image: icon ? iconToKeyImage(icon) : undefined,
   };
 }

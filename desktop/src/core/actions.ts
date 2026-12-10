@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import type { KeyAction } from './protocol';
 import type { InputDriver } from './input';
+import { parseCommand, runCommand } from './command';
 
 /** Opens a URL / file / app. Electron supplies an implementation based on `shell`. */
 export type Opener = (target: string) => Promise<void>;
 
 /** Fallback opener for headless mode. */
 export const spawnOpener: Opener = async (target) => {
+  const command = parseCommand(target);
+  if (command) return runCommand(command);
   const [cmd, args] =
     process.platform === 'win32'
       ? ['explorer.exe', [target]]
