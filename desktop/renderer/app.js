@@ -865,9 +865,6 @@ $('f-test').onclick = async () => {
       $('f-error').textContent = '페이지 이동은 폰에서만 테스트할 수 있습니다';
       return;
     }
-    // A moment to click the window that should receive the keys (otherwise they land in JS-Deck).
-    $('f-error').textContent = '1초 후 실행합니다… 입력받을 창을 클릭하세요';
-    await new Promise((r) => setTimeout(r, 1000));
     await api.testAction(action);
     $('f-error').textContent = '';
   } catch (e) {

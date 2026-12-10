@@ -209,6 +209,23 @@
         <section class="ed-card">
           <h3>표시</h3>
           <label>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
+          <div class="style-grid">
+            <label>제목 위치
+              <select id="f-title-pos">
+                <option value="bottom">아래</option>
+                <option value="middle">가운데</option>
+                <option value="top">위</option>
+                <option value="hidden">숨김</option>
+              </select>
+            </label>
+            <label>글자 크기
+              <select id="f-title-size">
+                <option value="small">작게</option>
+                <option value="medium">보통</option>
+                <option value="large">크게</option>
+              </select>
+            </label>
+          </div>
 
           <div id="f-visual-box">
           <div class="field-label">표시 방식</div>
@@ -239,21 +256,6 @@
           <div class="style-grid">
             <label>배경<input id="f-color" type="color" class="swatch" /></label>
             <label>글자<input id="f-textcolor" type="color" class="swatch" /></label>
-            <label>제목 위치
-              <select id="f-title-pos">
-                <option value="bottom">아래</option>
-                <option value="middle">가운데</option>
-                <option value="top">위</option>
-                <option value="hidden">숨김</option>
-              </select>
-            </label>
-            <label>글자 크기
-              <select id="f-title-size">
-                <option value="small">작게</option>
-                <option value="medium">보통</option>
-                <option value="large">크게</option>
-              </select>
-            </label>
           </div>
         </section>
 
