@@ -169,6 +169,7 @@ function livePreview(k) {
       return { icon: `${p2(now.getHours())}:${p2(now.getMinutes())}${l.format === 'timeSeconds' ? ':' + p2(now.getSeconds()) : ''}`, title: k.title || date };
     case 'timer': return { icon: dur(l.seconds), title: k.title || '타이머', progress: 1 };
     case 'stopwatch': return { icon: '00:00', title: k.title || '스톱워치' };
+    case 'system': return { icon: '', title: '', meters: [['CPU', 37], ['MEM', 52], ['GPU', 18]] };
     case 'cpu': return { icon: '37%', title: k.title || 'CPU', progress: 0.37 };
     case 'memory': return { icon: '52%', title: k.title || '메모리', progress: 0.52 };
     case 'gpu': return { icon: '18%', title: k.title || 'GPU', progress: 0.18 };
@@ -176,11 +177,32 @@ function livePreview(k) {
   return null;
 }
 
+/** Rows of "LABEL ▓▓░ 37%" for the system usage key preview. */
+function metersElement(meters) {
+  const box = document.createElement('div');
+  box.className = 'meters';
+  for (const [label, value] of meters) {
+    const row = document.createElement('div');
+    row.className = 'meter';
+    row.innerHTML = '<span class="m-label"></span><span class="m-bar"><span></span></span><span class="m-val"></span>';
+    row.querySelector('.m-label').textContent = label;
+    row.querySelector('.m-bar > span').style.width = `${value}%`;
+    row.querySelector('.m-val').textContent = `${value}%`;
+    box.append(row);
+  }
+  return box;
+}
+
 function keyElement(k, index) {
   const el = document.createElement('div');
   el.className = 'key' + (k ? '' : ' empty');
   if (!k) return el;
   const lv = livePreview(k);
+  if (lv?.meters) {
+    el.style.background = k.color || '#262a33';
+    el.append(metersElement(lv.meters));
+    return el;
+  }
   if (lv) k = { ...k, icon: lv.icon, title: lv.title, image: undefined, _progress: lv.progress };
   el.style.background = k.color || '#262a33';
   const pos = k.titlePosition ?? 'bottom';
@@ -480,7 +502,9 @@ function renderEditor() {
   $('f-textcolor').value = k.textColor ?? '#ffffff';
   $('f-title-pos').value = k.titlePosition ?? 'bottom';
   $('f-title-size').value = k.titleSize ?? 'medium';
-  $('f-live').value = k.live?.kind ?? '';
+  // Older single meters (cpu / memory / gpu) are edited as the combined system key.
+  const liveKind = k.live?.kind;
+  $('f-live').value = ['cpu', 'memory', 'gpu'].includes(liveKind) ? 'system' : liveKind ?? '';
   $('f-live-clock-format').value = k.live?.kind === 'clock' ? k.live.format ?? 'time' : 'time';
   const secs = k.live?.kind === 'timer' ? k.live.seconds : 300;
   $('f-live-min').value = Math.floor(secs / 60);
@@ -892,9 +916,8 @@ const LIVE_NOTES = {
   clock: '현재 시각을 1초마다 갱신해서 보여줍니다. 아래 "동작"은 누를 때 실행됩니다.',
   timer: '짧게 누르면 시작/일시정지, 길게 누르면 처음으로 돌아갑니다. 끝나면 키가 빨갛게 깜빡이고, 한 번 누르면 멈춥니다. (아래 "동작"은 쓰이지 않습니다)',
   stopwatch: '짧게 누르면 시작/일시정지, 길게 누르면 0으로 돌아갑니다. (아래 "동작"은 쓰이지 않습니다)',
-  cpu: 'PC의 CPU 사용량을 1초마다 보여줍니다. 아래 "동작"은 누를 때 실행됩니다 (예: taskmgr.exe 열기).',
-  memory: 'PC의 메모리 사용량을 보여줍니다. 아래 "동작"은 누를 때 실행됩니다.',
-  gpu: 'PC의 GPU 사용량을 보여줍니다 (Windows). 처음 몇 초는 "--"로 표시됩니다. 아래 "동작"은 누를 때 실행됩니다.',
+  system:
+    'CPU · 메모리 · GPU 사용량을 한 키에 1초마다 보여줍니다. GPU는 처음 몇 초 동안 "--"로 표시됩니다. 아래 "동작"은 누를 때 실행됩니다 (예: taskmgr.exe 열기).',
 };
 
 function showLiveFields() {

@@ -85,9 +85,7 @@ export function defaultProfile(): Profile {
           '2': { color: '#1d2b3a', live: { kind: 'clock' }, action: { type: 'none' } },
           '3': { title: '5분 타이머', color: '#2d3a1d', live: { kind: 'timer', seconds: 300 }, action: { type: 'none' } },
           '4': { color: '#3a2d1d', live: { kind: 'stopwatch' }, action: { type: 'none' } },
-          '5': { color: '#1f2633', live: { kind: 'cpu' }, action: { type: 'open', target: 'taskmgr.exe' } },
-          '6': { color: '#1f2633', live: { kind: 'memory' }, action: { type: 'open', target: 'taskmgr.exe' } },
-          '7': { color: '#1f2633', live: { kind: 'gpu' }, action: { type: 'open', target: 'taskmgr.exe' } },
+          '5': { color: '#1f2633', live: { kind: 'system' }, action: { type: 'open', target: 'taskmgr.exe' } },
         },
       },
       media: {
@@ -143,7 +141,7 @@ export function validateProfile(p: Profile): void {
         throw new Error(`${where}: bad titleSize`);
       }
       if (key.live) {
-        const kinds = ['clock', 'timer', 'stopwatch', 'cpu', 'memory', 'gpu'];
+        const kinds = ['clock', 'timer', 'stopwatch', 'system', 'cpu', 'memory', 'gpu'];
         if (!kinds.includes(key.live.kind)) throw new Error(`${where}: unknown live kind ${key.live.kind}`);
         if (key.live.kind === 'timer') {
           const s = key.live.seconds;

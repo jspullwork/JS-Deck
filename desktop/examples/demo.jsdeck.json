@@ -1,7 +1,7 @@
 {
   "format": "jsdeck-profile",
   "version": 1,
-  "exportedAt": "2026-12-10T07:19:22.196Z",
+  "exportedAt": "2026-12-10T07:21:40.571Z",
   "profile": {
     "id": "default",
     "name": "Default",
@@ -195,27 +195,7 @@
           "5": {
             "color": "#1f2633",
             "live": {
-              "kind": "cpu"
-            },
-            "action": {
-              "type": "open",
-              "target": "taskmgr.exe"
-            }
-          },
-          "6": {
-            "color": "#1f2633",
-            "live": {
-              "kind": "memory"
-            },
-            "action": {
-              "type": "open",
-              "target": "taskmgr.exe"
-            }
-          },
-          "7": {
-            "color": "#1f2633",
-            "live": {
-              "kind": "gpu"
+              "kind": "system"
             },
             "action": {
               "type": "open",

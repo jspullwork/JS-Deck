@@ -7,7 +7,7 @@ import { spawn, ChildProcess } from 'node:child_process';
 import type { KeyConfig, LiveSpec, WireKey } from './protocol';
 
 /** Fields that override the key's static appearance. */
-export type LiveView = Pick<WireKey, 'icon' | 'title' | 'color' | 'progress'>;
+export type LiveView = Pick<WireKey, 'icon' | 'title' | 'color' | 'progress' | 'meters'>;
 
 interface ClockState {
   running: boolean;
@@ -209,6 +209,19 @@ export class LiveManager {
         const ms = this.elapsed(s, now);
         const status = !s.running && s.elapsedMs > 0 ? '일시정지' : '';
         return { icon: formatDuration(ms), title: status || title('스톱워치') };
+      }
+      case 'system': {
+        const cpu = this.cpuPercent();
+        const mem = Math.round((1 - os.freemem() / os.totalmem()) * 100);
+        const gpu = this.gpu.get();
+        const meters = [
+          { label: 'CPU', value: cpu },
+          { label: 'MEM', value: mem },
+          { label: 'GPU', value: gpu },
+        ];
+        // Title doubles as the fallback for phones that don't draw meters yet.
+        const text = meters.map((m) => `${m.label} ${m.value === null ? '--' : m.value + '%'}`).join(' · ');
+        return { icon: '', title: text, meters };
       }
       case 'cpu': {
         const p = this.cpuPercent();

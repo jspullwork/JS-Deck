@@ -26,6 +26,8 @@ class WireKey {
   final bool? toggled;
   /// Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining).
   final double? progress;
+  /// System usage key: rows of label + percentage (null value = not known yet).
+  final List<({String label, double? value})>? meters;
 
   const WireKey({
     required this.index,
@@ -40,6 +42,7 @@ class WireKey {
     this.hasLong = false,
     this.toggled,
     this.progress,
+    this.meters,
   });
 
   factory WireKey.fromJson(Map<String, dynamic> j) => WireKey(
@@ -55,6 +58,9 @@ class WireKey {
         hasLong: (j['hasLong'] as bool?) ?? false,
         toggled: j['toggled'] as bool?,
         progress: (j['progress'] as num?)?.toDouble(),
+        meters: (j['meters'] as List?)
+            ?.map((m) => (label: (m['label'] as String?) ?? '', value: (m['value'] as num?)?.toDouble()))
+            .toList(),
       );
 
   /// Navigation keys change the page; a success check mark would land on the next page.

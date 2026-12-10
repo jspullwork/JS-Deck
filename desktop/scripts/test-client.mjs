@@ -124,8 +124,11 @@ assert(layout.pageId === 'page2', 'navigate past the last page stays put');
 const lk = (i) => layout.keys.find((k) => k.index === i);
 assert(/^\d{2}:\d{2}$/.test(lk(2).icon), `clock shows HH:mm (${lk(2).icon})`);
 assert(lk(3).icon === '05:00' && lk(3).progress === 1 && lk(3).hasLong === true, 'timer shows 05:00, full bar, long press = reset');
-assert(/%$/.test(lk(5).icon) && lk(5).progress >= 0 && lk(5).progress <= 1, `cpu shows a percentage (${lk(5).icon})`);
-assert(/%$/.test(lk(6).icon) && /메모리/.test(lk(6).title), `memory shows usage (${lk(6).icon} ${lk(6).title})`);
+const sys = lk(5).meters;
+assert(
+  Array.isArray(sys) && sys.map((m) => m.label).join() === 'CPU,MEM,GPU' && sys[0].value >= 0 && sys[1].value > 0,
+  `system key shows CPU/MEM/GPU in one key (${lk(5).title})`,
+);
 c.send({ type: 'press', pageId: 'page2', index: 4 }); // start stopwatch
 await c.next('keyResult');
 let upd = await c.next('keys', 4000);

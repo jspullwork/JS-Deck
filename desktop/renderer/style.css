@@ -144,5 +144,11 @@ label.check { margin-top: 6px; }
 .key.pos-top-img .title.over-image { bottom: auto; top: 4px; }
 .key .live-bar { position: absolute; left: 10%; right: 10%; bottom: 5%; height: 4%; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
 .key .live-bar > div { height: 100%; background: rgba(255,255,255,.8); }
+.key .meters { width: 88%; display: flex; flex-direction: column; gap: 7%; font-size: calc(var(--key, 84px) * .12); font-weight: 600; }
+.key .meter { display: flex; align-items: center; gap: 4%; }
+.key .m-label { width: 2.3em; opacity: .75; }
+.key .m-bar { flex: 1; height: .45em; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; }
+.key .m-bar > span { display: block; height: 100%; background: rgba(255,255,255,.8); }
+.key .m-val { width: 2.2em; text-align: right; }
 .key .long-badge { position: absolute; bottom: 3px; right: 6px; font-size: 10px; opacity: .6; }
 .steps:empty::after { content: '아직 단계가 없습니다'; color: var(--muted); font-size: 12px; }

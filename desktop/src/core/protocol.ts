@@ -69,9 +69,18 @@ export type LiveSpec =
   | { kind: 'clock'; format?: 'time' | 'timeSeconds' | 'date' }
   | { kind: 'timer'; seconds: number }
   | { kind: 'stopwatch' }
+  /** CPU, memory and GPU usage together, one row each. */
+  | { kind: 'system' }
+  /** Single meters (older configs; the editor now offers `system` instead). */
   | { kind: 'cpu' }
   | { kind: 'memory' }
   | { kind: 'gpu' };
+
+/** One row of a multi-meter live key. `value` is a percentage, or null while unknown. */
+export interface Meter {
+  label: string;
+  value: number | null;
+}
 
 export type TitlePosition = 'top' | 'middle' | 'bottom' | 'hidden';
 export type TitleSize = 'small' | 'medium' | 'large';
@@ -147,6 +156,11 @@ export interface WireKey {
   toggled?: boolean;
   /** Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining). */
   progress?: number;
+  /**
+   * Multi-meter live key (system usage): drawn as rows of label + bar + percent instead of
+   * icon/title. Older phones ignore it and fall back to `title`, which carries the same numbers.
+   */
+  meters?: Meter[];
 }
 
 export type ClientMessage =

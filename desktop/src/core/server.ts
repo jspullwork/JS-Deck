@@ -254,6 +254,7 @@ export class DeckServer extends EventEmitter {
       title: v.title,
       color: v.color ?? w.color,
       progress: v.progress,
+      meters: v.meters,
       hasLong: w.hasLong || LiveManager.hasBuiltInLong(k.live) || undefined,
     };
   }

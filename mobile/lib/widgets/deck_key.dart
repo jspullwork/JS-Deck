@@ -143,7 +143,10 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
 
     // Title over an image sits at the edge; over an emoji it is laid out in a column.
     final Widget body;
-    if (hasImage) {
+    final meters = d.meters;
+    if (meters != null && meters.isNotEmpty) {
+      body = _Meters(meters: meters, size: s, color: fg);
+    } else if (hasImage) {
       body = hasTitle
           ? Align(
               alignment: switch (d.titlePosition) {
@@ -246,6 +249,57 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
           child: content,
         ),
       ),
+    );
+  }
+}
+
+/// System usage key: one row per meter — label, bar, percentage.
+class _Meters extends StatelessWidget {
+  final List<({String label, double? value})> meters;
+  final double size;
+  final Color color;
+
+  const _Meters({required this.meters, required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = size;
+    final style = TextStyle(color: color, fontSize: s * 0.12, fontWeight: FontWeight.w600, height: 1.0);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final m in meters)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: s * 0.035),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: s * 0.25,
+                  child: Text(m.label, style: style.copyWith(color: color.withValues(alpha: 0.75))),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(s * 0.02),
+                    child: LinearProgressIndicator(
+                      value: ((m.value ?? 0) / 100).clamp(0.0, 1.0),
+                      minHeight: s * 0.055,
+                      backgroundColor: color.withValues(alpha: 0.15),
+                      valueColor: AlwaysStoppedAnimation(color.withValues(alpha: 0.85)),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: s * 0.25,
+                  child: Text(
+                    m.value == null ? '--' : '${m.value!.round()}%',
+                    textAlign: TextAlign.right,
+                    style: style,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
