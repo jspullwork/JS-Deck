@@ -1,0 +1,366 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
+
+import '../protocol/messages.dart';
+import 'storage.dart';
+
+enum ConnStatus {
+  /// Not connected and not trying.
+  idle,
+  connecting,
+  /// Connected but this phone is not paired yet — ask for the 6-digit code.
+  needsPairing,
+  connected,
+  /// Lost the connection; retrying automatically.
+  reconnecting,
+  /// The PC removed this phone. Must pair again.
+  revoked,
+  /// Fatal error (e.g. protocol mismatch). See [ConnStatus.error] message.
+  failed,
+}
+
+/// Where to connect. Built from a saved server, a discovered server, a QR code or a typed IP.
+class ConnectTarget {
+  final String? serverId; // null for a typed IP until the server tells us
+  final String name;
+  final List<String> hosts;
+  final int port;
+  final String? pairCode; // from the QR code
+
+  const ConnectTarget({this.serverId, required this.name, required this.hosts, required this.port, this.pairCode});
+}
+
+/// A key press that failed on the PC, so the UI can flash the key.
+class KeyFlash {
+  final int index;
+  final String? error;
+  final DateTime at = DateTime.now();
+  KeyFlash(this.index, this.error);
+}
+
+/// Owns the WebSocket to one PC: handshake, pairing, layout updates, presses and auto-reconnect.
+class DeckConnection extends ChangeNotifier {
+  DeckConnection(this._storage, {this.hostResolver});
+
+  final Storage _storage;
+
+  /// Returns fresh addresses for a server id (from mDNS), used when the PC's IP changed.
+  final List<String> Function(String serverId)? hostResolver;
+
+  ConnStatus status = ConnStatus.idle;
+  String? message; // human readable detail for failed / pairing errors
+  DeckLayout? layout;
+  ConnectTarget? target;
+  String? serverName;
+  final ValueNotifier<KeyFlash?> flashes = ValueNotifier(null);
+
+  WebSocket? _ws;
+  StreamSubscription? _sub;
+  Timer? _retryTimer;
+  int _attempt = 0;
+  bool _userClosed = false;
+  int _generation = 0; // invalidates callbacks from old sockets
+  String? _connectedHost;
+  String? _pendingPairCode;
+  bool _sentToken = false;
+  static String? _deviceName;
+
+  bool get isActive => status != ConnStatus.idle;
+
+  Future<void> connect(ConnectTarget t) async {
+    await disconnect();
+    target = t;
+    serverName = t.name;
+    _userClosed = false;
+    _attempt = 0;
+    _pendingPairCode = t.pairCode;
+    layout = null;
+    message = null;
+    await _open(initial: true);
+  }
+
+  Future<void> disconnect() async {
+    _userClosed = true;
+    _retryTimer?.cancel();
+    _generation++;
+    await _sub?.cancel();
+    _sub = null;
+    final ws = _ws;
+    _ws = null;
+    if (ws != null) {
+      try {
+        await ws.close();
+      } catch (_) {}
+    }
+    _set(ConnStatus.idle);
+  }
+
+  /// Call when the app comes back to the foreground: sockets are often dead after iOS suspends us.
+  void onResume() {
+    if (_userClosed || target == null) return;
+    if (status == ConnStatus.reconnecting || status == ConnStatus.failed) {
+      _retryTimer?.cancel();
+      _attempt = 0;
+      _open();
+    } else if (status == ConnStatus.connected) {
+      _send({'type': 'ping', 't': DateTime.now().millisecondsSinceEpoch});
+    }
+  }
+
+  void pair(String code) {
+    message = null;
+    _send({'type': 'pair', 'code': code.trim()});
+  }
+
+  void press(int index) {
+    final l = layout;
+    if (l == null || status != ConnStatus.connected) return;
+    _send({'type': 'press', 'pageId': l.pageId, 'index': index});
+  }
+
+  // ---------------------------------------------------------------------------
+
+  List<String> _hostsToTry() {
+    final t = target!;
+    final hosts = <String>[
+      ?_connectedHost,
+      if (t.serverId != null && hostResolver != null) ...hostResolver!(t.serverId!),
+      ...t.hosts,
+    ];
+    return hosts.toSet().toList();
+  }
+
+  Future<void> _open({bool initial = false}) async {
+    final gen = ++_generation;
+    _set(initial ? ConnStatus.connecting : ConnStatus.reconnecting);
+    final t = target!;
+    WebSocket? ws;
+    Object? lastError;
+    for (final host in _hostsToTry()) {
+      try {
+        ws = await WebSocket.connect('ws://${_hostForUri(host)}:${t.port}').timeout(const Duration(seconds: 3));
+        _connectedHost = host;
+        break;
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    if (gen != _generation) {
+      ws?.close();
+      return;
+    }
+    if (ws == null) {
+      message = _friendlyError(lastError);
+      _scheduleRetry();
+      return;
+    }
+    ws.pingInterval = const Duration(seconds: 10);
+    _ws = ws;
+    _sub = ws.listen(
+      (data) {
+        if (gen == _generation && data is String) _onMessage(data);
+      },
+      onDone: () {
+        if (gen == _generation) _onClosed(ws!.closeCode);
+      },
+      onError: (_) {
+        if (gen == _generation) _onClosed(null);
+      },
+      cancelOnError: true,
+    );
+
+    final saved = t.serverId != null ? _storage.server(t.serverId!) : null;
+    _sentToken = false;
+    await _sendHello(saved?.token);
+  }
+
+  Future<void> _sendHello(String? token) async {
+    if (token != null) _sentToken = true;
+    _send({
+      'type': 'hello',
+      'v': protocolVersion,
+      'deviceId': _storage.deviceId,
+      'deviceName': await _getDeviceName(),
+      'platform': Platform.operatingSystem,
+      'token': ?token,
+    });
+  }
+
+  void _onMessage(String data) {
+    final Map<String, dynamic> m;
+    try {
+      m = jsonDecode(data) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+    switch (m['type']) {
+      case 'welcome':
+        _onWelcome(m);
+      case 'paired':
+        _onPaired(m['token'] as String);
+      case 'pairFailed':
+        message = switch (m['reason']) {
+          'expired' => '코드가 만료되었습니다. PC에 표시된 새 코드를 입력하세요.',
+          'tooManyAttempts' => '시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요.',
+          _ => '코드가 올바르지 않습니다.',
+        };
+        _set(ConnStatus.needsPairing);
+      case 'layout':
+        layout = DeckLayout.fromJson(m);
+        _attempt = 0;
+        _set(ConnStatus.connected);
+      case 'keyResult':
+        if (m['ok'] != true) flashes.value = KeyFlash((m['index'] as num).toInt(), m['error'] as String?);
+      case 'revoked':
+        _onRevoked();
+      case 'error':
+        debugPrint('[jsdeck] server error: ${m['code']} ${m['message']}');
+        if (m['code'] == 'version') {
+          message = 'PC 앱과 모바일 앱의 버전이 맞지 않습니다. 둘 다 최신 버전으로 업데이트하세요.';
+          _userClosed = true;
+          _set(ConnStatus.failed);
+        }
+      case 'pong':
+        break;
+    }
+  }
+
+  void _onWelcome(Map<String, dynamic> m) {
+    final serverId = m['serverId'] as String;
+    final t = target!;
+    serverName = m['serverName'] as String? ?? t.name;
+    if (t.serverId != null && t.serverId != serverId) {
+      // A different PC answered at this address (DHCP reassigned the IP).
+      debugPrint('[jsdeck] expected server ${t.serverId}, got $serverId');
+    }
+    target = ConnectTarget(
+      serverId: serverId,
+      name: serverName!,
+      hosts: t.hosts,
+      port: t.port,
+    );
+    if (m['authed'] == true) {
+      // Keep the saved addresses fresh; layout follows immediately.
+      final saved = _storage.server(serverId);
+      if (saved != null) {
+        _storage.saveServer(saved.copyWith(name: serverName, hosts: _mergedHosts(saved.hosts), port: t.port));
+      }
+      _storage.setLastServerId(serverId);
+      return;
+    }
+    // Typed-IP connections don't know the server id up front; if we were paired before, retry with the token.
+    final saved = _storage.server(serverId);
+    if (saved != null && !_sentToken) {
+      _sendHello(saved.token);
+      return;
+    }
+    final code = _pendingPairCode;
+    _pendingPairCode = null;
+    if (code != null) {
+      pair(code);
+    } else {
+      _set(ConnStatus.needsPairing);
+    }
+  }
+
+  Future<void> _onPaired(String token) async {
+    final t = target!;
+    await _storage.saveServer(SavedServer(
+      serverId: t.serverId!,
+      name: serverName ?? t.name,
+      hosts: _mergedHosts(t.hosts),
+      port: t.port,
+      token: token,
+    ));
+    await _storage.setLastServerId(t.serverId);
+    // Status becomes connected when the layout arrives.
+  }
+
+  List<String> _mergedHosts(List<String> hosts) => <String>{?_connectedHost, ...hosts}.take(4).toList();
+
+  Future<void> _onRevoked() async {
+    final id = target?.serverId;
+    if (id != null) await _storage.removeServer(id);
+    _userClosed = true;
+    _generation++;
+    _ws?.close();
+    layout = null;
+    message = 'PC에서 이 기기의 등록이 해제되었습니다. 다시 페어링하세요.';
+    _set(ConnStatus.revoked);
+  }
+
+  void _onClosed(int? code) {
+    _sub = null;
+    _ws = null;
+    if (_userClosed) return;
+    if (code == 4005) {
+      // Another connection from this same device replaced us; don't fight over it.
+      message = '다른 연결이 이 기기를 대신 사용 중입니다.';
+      _set(ConnStatus.failed);
+      return;
+    }
+    if (code == 4001) {
+      _onRevoked();
+      return;
+    }
+    if (status == ConnStatus.needsPairing && code == 4004) {
+      message = '시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요.';
+    }
+    _scheduleRetry();
+  }
+
+  void _scheduleRetry() {
+    if (_userClosed) return;
+    _retryTimer?.cancel();
+    final delay = Duration(milliseconds: min(10000, 500 * pow(2, _attempt).toInt()));
+    _attempt++;
+    _set(ConnStatus.reconnecting);
+    _retryTimer = Timer(delay, () => _open());
+  }
+
+  void _send(Map<String, dynamic> msg) {
+    try {
+      _ws?.add(jsonEncode(msg));
+    } catch (_) {}
+  }
+
+  void _set(ConnStatus s) {
+    status = s;
+    notifyListeners();
+  }
+
+  static String _hostForUri(String host) => host.contains(':') ? '[$host]' : host;
+
+  static String _friendlyError(Object? e) {
+    if (e is TimeoutException) return 'PC에 연결할 수 없습니다. 같은 Wi-Fi인지, PC 앱이 실행 중인지 확인하세요.';
+    if (e is SocketException) return 'PC에 연결할 수 없습니다 (${e.osError?.message ?? e.message}).';
+    return 'PC에 연결할 수 없습니다.';
+  }
+
+  static Future<String> _getDeviceName() async {
+    if (_deviceName != null) return _deviceName!;
+    try {
+      final info = DeviceInfoPlugin();
+      if (Platform.isIOS) {
+        final i = await info.iosInfo;
+        _deviceName = i.name;
+      } else if (Platform.isAndroid) {
+        final a = await info.androidInfo;
+        _deviceName = '${a.manufacturer} ${a.model}';
+      }
+    } catch (_) {}
+    return _deviceName ??= Platform.localHostname;
+  }
+
+  @override
+  void dispose() {
+    disconnect();
+    flashes.dispose();
+    super.dispose();
+  }
+}

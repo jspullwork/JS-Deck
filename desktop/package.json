@@ -1,0 +1,27 @@
+{
+  "name": "jsdeck-desktop",
+  "version": "0.1.0",
+  "description": "JS-Deck PC companion: receives button presses from the mobile app and runs actions",
+  "main": "dist/main.js",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && electron .",
+    "headless": "npm run build && node dist/headless.js",
+    "test:client": "node scripts/test-client.mjs",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.6",
+    "bonjour-service": "^1.4.4",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.5.13",
+    "electron": "^45.6.2",
+    "typescript": "^5.9.3"
+  }
+}

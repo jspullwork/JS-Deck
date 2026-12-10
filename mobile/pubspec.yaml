@@ -1,0 +1,26 @@
+name: jsdeck
+description: JS-Deck mobile - turns your phone into a programmable button deck for your PC.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  nsd: ^5.0.1
+  mobile_scanner: ^7.5.0
+  shared_preferences: ^2.5.6
+  uuid: ^4.6.0
+  wakelock_plus: ^1.8.2
+  device_info_plus: ^13.3.0
+  material_ui: ^1.13.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

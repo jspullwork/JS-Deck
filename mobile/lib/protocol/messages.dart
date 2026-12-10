@@ -1,0 +1,115 @@
+// JS-Deck wire protocol v1. Mirrors desktop/src/core/protocol.ts — keep them in sync.
+import 'dart:convert';
+import 'dart:typed_data';
+
+const int protocolVersion = 1;
+const String serviceType = '_jsdeck._tcp';
+const int defaultPort = 47800;
+
+/// A key as rendered on the phone. Actions themselves stay on the PC.
+class WireKey {
+  final int index;
+  final String? title;
+  final String? icon;
+  final String? image; // data: URL
+  final String? color; // #RRGGBB
+  final String? textColor;
+  final String kind; // action type
+
+  const WireKey({
+    required this.index,
+    this.title,
+    this.icon,
+    this.image,
+    this.color,
+    this.textColor,
+    required this.kind,
+  });
+
+  factory WireKey.fromJson(Map<String, dynamic> j) => WireKey(
+        index: (j['index'] as num).toInt(),
+        title: j['title'] as String?,
+        icon: j['icon'] as String?,
+        image: j['image'] as String?,
+        color: j['color'] as String?,
+        textColor: j['textColor'] as String?,
+        kind: (j['kind'] as String?) ?? 'none',
+      );
+
+  /// Decodes the image data URL, or null.
+  Uint8List? imageBytes() {
+    final img = image;
+    if (img == null || !img.startsWith('data:')) return null;
+    final comma = img.indexOf(',');
+    if (comma < 0) return null;
+    try {
+      return base64Decode(img.substring(comma + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class DeckLayout {
+  final String pageId;
+  final String pageName;
+  final int rows;
+  final int cols;
+  final bool canGoBack;
+  final Map<int, WireKey> keys;
+
+  const DeckLayout({
+    required this.pageId,
+    required this.pageName,
+    required this.rows,
+    required this.cols,
+    required this.canGoBack,
+    required this.keys,
+  });
+
+  factory DeckLayout.fromJson(Map<String, dynamic> j) {
+    final keys = <int, WireKey>{};
+    for (final k in (j['keys'] as List? ?? const [])) {
+      final key = WireKey.fromJson(k as Map<String, dynamic>);
+      keys[key.index] = key;
+    }
+    return DeckLayout(
+      pageId: j['pageId'] as String,
+      pageName: (j['pageName'] as String?) ?? '',
+      rows: (j['rows'] as num).toInt(),
+      cols: (j['cols'] as num).toInt(),
+      canGoBack: (j['canGoBack'] as bool?) ?? false,
+      keys: keys,
+    );
+  }
+}
+
+/// Contents of the pairing QR code shown on the PC:
+/// `jsdeck://pair?h=192.168.0.5,10.0.0.2&p=47800&id=<serverId>&n=<name>&c=<code>`
+class PairingUri {
+  final List<String> hosts;
+  final int port;
+  final String serverId;
+  final String name;
+  final String code;
+
+  const PairingUri({
+    required this.hosts,
+    required this.port,
+    required this.serverId,
+    required this.name,
+    required this.code,
+  });
+
+  static PairingUri? tryParse(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme != 'jsdeck' || uri.host != 'pair') return null;
+    final q = uri.queryParameters;
+    final hosts = (q['h'] ?? '').split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final port = int.tryParse(q['p'] ?? '');
+    final id = q['id'];
+    final code = q['c'];
+    if (hosts.isEmpty || port == null || id == null || code == null) return null;
+    return PairingUri(hosts: hosts, port: port, serverId: id, name: q['n'] ?? 'PC', code: code);
+  }
+}

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'" />
+    <title>JS-Deck</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="logo"><span></span><span></span><span></span><span></span></div>
+        <div>
+          <div class="brand-name">JS-Deck</div>
+          <div class="muted small" id="server-status">시작 중…</div>
+        </div>
+      </header>
+
+      <section class="card">
+        <h2>폰 연결</h2>
+        <p class="muted small">폰과 PC가 같은 Wi-Fi에 있어야 합니다. 모바일 앱에서 QR을 스캔하거나, 목록에서 이 PC를 고른 뒤 코드를 입력하세요.</p>
+        <img id="qr" class="qr" alt="페어링 QR 코드" />
+        <div class="pair-code" id="pair-code">------</div>
+        <div class="row between small">
+          <span class="muted" id="pair-expiry"></span>
+          <button class="link" id="rotate-code">새 코드</button>
+        </div>
+        <dl class="kv small">
+          <dt>PC 이름</dt>
+          <dd><input id="server-name" maxlength="64" /></dd>
+          <dt>주소</dt>
+          <dd id="addresses" class="mono"></dd>
+        </dl>
+      </section>
+
+      <section class="card">
+        <h2>등록된 기기</h2>
+        <ul id="devices" class="devices"></ul>
+      </section>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <label>페이지
+          <select id="page-select"></select>
+        </label>
+        <button id="page-add">+ 페이지</button>
+        <button id="page-rename">이름 변경</button>
+        <button id="page-delete" class="danger">삭제</button>
+        <span class="spacer"></span>
+        <label>행 <input id="rows" type="number" min="1" max="8" /></label>
+        <label>열 <input id="cols" type="number" min="1" max="8" /></label>
+        <span class="muted small" id="save-status"></span>
+      </div>
+
+      <div class="deck-wrap">
+        <div id="grid" class="grid"></div>
+        <p class="muted small center">키를 클릭해서 편집하고, 드래그해서 위치를 바꿀 수 있어요. 변경 사항은 자동 저장되고 연결된 폰에 바로 반영됩니다.</p>
+      </div>
+    </main>
+
+    <aside class="editor" id="editor">
+      <div class="empty muted" id="editor-empty">편집할 키를 선택하세요</div>
+      <form id="editor-form" hidden>
+        <h2 id="editor-title">키</h2>
+        <div class="preview-row">
+          <div class="key preview" id="key-preview"></div>
+          <div class="grow">
+            <label>제목<input id="f-title" maxlength="40" /></label>
+            <label>아이콘 (이모지/짧은 글자)<input id="f-icon" maxlength="8" /></label>
+          </div>
+        </div>
+        <div class="row gap">
+          <label class="grow">배경색<input id="f-color" type="color" /></label>
+          <label class="grow">글자색<input id="f-textcolor" type="color" /></label>
+        </div>
+        <div class="row gap">
+          <button type="button" id="f-image">이미지 선택…</button>
+          <button type="button" id="f-image-clear" class="link">이미지 제거</button>
+        </div>
+
+        <h3>동작</h3>
+        <label>종류
+          <select id="f-action">
+            <option value="none">없음</option>
+            <option value="hotkey">단축키</option>
+            <option value="text">텍스트 입력</option>
+            <option value="open">열기 (앱 / 파일 / URL)</option>
+            <option value="media">미디어 / 볼륨</option>
+            <option value="page">폴더 (페이지 이동)</option>
+            <option value="back">뒤로</option>
+            <option value="multi">멀티 액션 (JSON)</option>
+          </select>
+        </label>
+
+        <div data-for="hotkey">
+          <label>키 조합
+            <div class="row gap">
+              <input id="f-hotkey" class="mono grow" placeholder="mod+shift+s" />
+              <button type="button" id="f-record">녹화</button>
+            </div>
+          </label>
+          <p class="muted small">mod = macOS에서는 Cmd, Windows에서는 Ctrl. 예: ctrl+alt+delete, f5, cmd+space</p>
+        </div>
+        <div data-for="text">
+          <label>텍스트<textarea id="f-text" rows="4"></textarea></label>
+          <label>방식
+            <select id="f-text-method">
+              <option value="paste">클립보드 붙여넣기 (한글 등 모든 언어)</option>
+              <option value="type">키 입력 (영문만)</option>
+            </select>
+          </label>
+        </div>
+        <div data-for="open">
+          <label>대상
+            <div class="row gap">
+              <input id="f-target" class="grow" placeholder="https://… 또는 파일/앱 경로" />
+              <button type="button" id="f-browse">찾기…</button>
+            </div>
+          </label>
+        </div>
+        <div data-for="media">
+          <label>명령
+            <select id="f-media">
+              <option value="playpause">재생 / 일시정지</option>
+              <option value="next">다음 트랙</option>
+              <option value="prev">이전 트랙</option>
+              <option value="stop">정지</option>
+              <option value="volup">볼륨 +</option>
+              <option value="voldown">볼륨 -</option>
+              <option value="mute">음소거</option>
+            </select>
+          </label>
+        </div>
+        <div data-for="page">
+          <label>이동할 페이지<select id="f-page"></select></label>
+          <button type="button" id="f-page-new">+ 새 폴더 페이지 만들기</button>
+        </div>
+        <div data-for="multi">
+          <label>단계 (KeyAction 배열 JSON)<textarea id="f-multi" rows="6" class="mono"></textarea></label>
+          <label>단계 사이 지연 (ms)<input id="f-multi-delay" type="number" min="0" max="10000" /></label>
+        </div>
+
+        <p class="error small" id="f-error"></p>
+        <div class="row gap">
+          <button type="button" id="f-test">PC에서 테스트</button>
+          <span class="spacer"></span>
+          <button type="button" id="f-clear" class="danger">키 비우기</button>
+        </div>
+      </form>
+    </aside>
+
+    <script src="app.js"></script>
+  </body>
+</html>
