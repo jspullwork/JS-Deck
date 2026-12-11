@@ -31,6 +31,7 @@ function applyState(s) {
   // saved (e.g. a long-press action that is switched on but has no key combo yet).
   if (!savePending && (!draft || JSON.stringify(s.profile) !== JSON.stringify(draft))) {
     draft = structuredClone(s.profile);
+    resetHistory(); // a profile replaced from outside (first load, import) starts a new history
     if (!pageId || !draft.pages[pageId]) pageId = draft.homePageId;
     if (selected !== null && selected >= draft.rows * draft.cols) selected = null;
     renderAll();
@@ -38,7 +39,9 @@ function applyState(s) {
   renderSidebar();
 }
 
-function scheduleSave() {
+/** Saves the draft shortly. `record: false` = an undo / redo itself (not a new history step). */
+function scheduleSave({ record = true } = {}) {
+  if (record) recordHistory();
   savePending = true;
   $('save-status').textContent = '저장 중…';
   clearTimeout(saveTimer);
@@ -53,6 +56,207 @@ function scheduleSave() {
     }
   }, 300);
 }
+
+// ---------------- undo / redo ----------------
+//
+// Every saved change of the profile is a history step: keys, pages, grid size, background.
+// Snapshots share their strings with the draft (pictures are not copied), so many steps are
+// cheap. Quick changes to the same field (typing a title, dragging a colour) are one step.
+
+const HISTORY_LIMIT = 100;
+const undoHistory = { undo: [], redo: [], current: null, lastTag: null, lastAt: 0 };
+/** Set just before a change that may be merged with the previous one of the same kind. */
+let changeTag = null;
+
+function copyDeep(v) {
+  if (Array.isArray(v)) return v.map(copyDeep);
+  if (v && typeof v === 'object') {
+    const o = {};
+    for (const k of Object.keys(v)) if (v[k] !== undefined) o[k] = copyDeep(v[k]);
+    return o;
+  }
+  return v;
+}
+
+function sameDeep(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => b[k] !== undefined);
+  return ka.length === kb.length && ka.every((k) => sameDeep(a[k], b[k]));
+}
+
+function resetHistory() {
+  undoHistory.undo = [];
+  undoHistory.redo = [];
+  undoHistory.current = copyDeep(draft);
+  undoHistory.lastTag = null;
+  renderHistoryButtons();
+}
+
+function recordHistory() {
+  const tag = changeTag;
+  changeTag = null;
+  if (!undoHistory.current || sameDeep(draft, undoHistory.current)) return;
+  const merge = tag && tag === undoHistory.lastTag && Date.now() - undoHistory.lastAt < 1500 && undoHistory.undo.length;
+  if (!merge) {
+    undoHistory.undo.push(undoHistory.current);
+    if (undoHistory.undo.length > HISTORY_LIMIT) undoHistory.undo.shift();
+  }
+  undoHistory.redo = [];
+  undoHistory.current = copyDeep(draft);
+  undoHistory.lastTag = tag;
+  undoHistory.lastAt = Date.now();
+  renderHistoryButtons();
+}
+
+function renderHistoryButtons() {
+  $('undo').disabled = !undoHistory.undo.length;
+  $('redo').disabled = !undoHistory.redo.length;
+}
+
+/** Puts a snapshot back and shows the page where it made a difference. */
+function restoreSnapshot(snap, label) {
+  const before = draft;
+  draft = copyDeep(snap);
+  undoHistory.current = snap;
+  undoHistory.lastTag = null;
+  if (!draft.pages[pageId]) pageId = draft.homePageId;
+  // The change happened on another page: go there so it can be seen.
+  if (sameDeep(before.pages[pageId], draft.pages[pageId])) {
+    const changed = Object.keys(draft.pages).find((id) => !sameDeep(before.pages[id], draft.pages[id]));
+    if (changed) pageId = changed;
+  }
+  if (selected !== null && selected >= draft.rows * draft.cols) selected = null;
+  multi.clear();
+  renderAll();
+  renderHistoryButtons();
+  scheduleSave({ record: false });
+  $('save-status').textContent = label;
+}
+
+function undo() {
+  if (!undoHistory.undo.length) return;
+  undoHistory.redo.push(undoHistory.current);
+  restoreSnapshot(undoHistory.undo.pop(), '되돌림');
+}
+
+function redo() {
+  if (!undoHistory.redo.length) return;
+  undoHistory.undo.push(undoHistory.current);
+  restoreSnapshot(undoHistory.redo.pop(), '다시 실행함');
+}
+
+$('undo').onclick = undo;
+$('redo').onclick = redo;
+
+// ---------------- copy / paste keys ----------------
+
+/** The copied key: { key } (key null = an empty slot was copied). */
+let keyClipboard = null;
+
+function copyKey() {
+  if (selected === null || isMulti()) return;
+  const k = draft.pages[pageId].keys[selected];
+  keyClipboard = { key: k ? copyDeep(k) : null };
+  $('save-status').textContent = k ? `"${k.title || '키'}" 복사됨 · 붙여넣을 칸을 고르고 Ctrl+V` : '빈 칸 복사됨';
+  renderClipButtons();
+}
+
+/** Pastes into the selected key (or every key picked with Shift), replacing what is there. */
+function pasteKey() {
+  if (!keyClipboard || selected === null) return;
+  const keys = draft.pages[pageId].keys;
+  const targets = isMulti() ? [...multi] : [selected];
+  for (const i of targets) {
+    if (keyClipboard.key) keys[i] = copyDeep(keyClipboard.key);
+    else delete keys[i];
+  }
+  renderGrid();
+  renderEditor();
+  scheduleSave();
+  $('save-status').textContent = `${targets.length > 1 ? `${targets.length}개 키에 ` : ''}붙여넣음 · Ctrl+Z로 되돌리기`;
+}
+
+function renderClipButtons() {
+  $('f-copy').disabled = selected === null || isMulti();
+  $('f-paste').disabled = !keyClipboard || selected === null;
+}
+
+$('f-copy').onclick = copyKey;
+$('f-paste').onclick = pasteKey;
+
+/** Typing somewhere (or text selected on the page): Ctrl+C / V / Z belong to that text. */
+function textHasKeys() {
+  const a = document.activeElement;
+  const typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'color', 'button'].includes(a.type)));
+  return typing || !!window.getSelection()?.toString();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || recording || !draft) return;
+  if (document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey && !textHasKeys()) undo();
+  else if ((k === 'y' || (k === 'z' && e.shiftKey)) && !textHasKeys()) redo();
+  else if (k === 'c' && !textHasKeys() && selected !== null) copyKey();
+  else if (k === 'v' && !textHasKeys() && selected !== null) pasteKey();
+  else return;
+  e.preventDefault();
+});
+
+// Right-click a key: copy / paste / clear.
+function closeKeyMenu() {
+  $('key-menu').hidden = true;
+}
+
+function openKeyMenu(e, i) {
+  e.preventDefault();
+  if (!multi.has(i)) {
+    multi.clear();
+    selected = i;
+    renderGrid();
+    renderEditor();
+  }
+  const menu = $('key-menu');
+  const hasKey = !!draft.pages[pageId].keys[i];
+  const item = (text, enabled, run) => {
+    const b = el('button', { type: 'button', textContent: text, disabled: !enabled });
+    b.onclick = () => {
+      closeKeyMenu();
+      run();
+    };
+    return b;
+  };
+  const n = isMulti() ? multi.size : 1;
+  menu.replaceChildren(
+    item('복사  Ctrl+C', !isMulti(), copyKey),
+    item(n > 1 ? `${n}개 키에 붙여넣기  Ctrl+V` : '붙여넣기  Ctrl+V', !!keyClipboard, pasteKey),
+    item(n > 1 ? `${n}개 키 비우기` : '비우기', hasKey || n > 1, clearSelectedKeys),
+  );
+  menu.hidden = false;
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  menu.style.left = `${Math.min(e.clientX, window.innerWidth - w - 8)}px`;
+  menu.style.top = `${Math.min(e.clientY, window.innerHeight - h - 8)}px`;
+}
+
+function clearSelectedKeys() {
+  const keys = draft.pages[pageId].keys;
+  for (const i of isMulti() ? multi : [selected]) delete keys[i];
+  renderGrid();
+  renderEditor();
+  scheduleSave();
+  $('save-status').textContent = '비움 · Ctrl+Z로 되돌리기';
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!$('key-menu').hidden && !$('key-menu').contains(e.target)) closeKeyMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeKeyMenu();
+});
+window.addEventListener('blur', closeKeyMenu);
 
 const cleanErr = (e) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -152,6 +356,7 @@ $('bg-clear').onclick = () => {
 };
 $('bg-dim').addEventListener('input', () => {
   if (!draft.background) return;
+  changeTag = 'bg-dim';
   draft.background.dim = Number($('bg-dim').value) / 100;
   renderBackground();
   scheduleSave();
@@ -338,6 +543,7 @@ function renderGrid() {
       renderEditor();
     };
     el.dataset.index = String(i);
+    el.oncontextmenu = (e) => openKeyMenu(e, i);
     el.draggable = true;
     // The picture must not start the browser's own image drag: on Windows that drag also
     // carries the picture as a file, and the drop would be taken for a file from Explorer.
@@ -706,6 +912,7 @@ function renderEditor() {
   $('editor-empty').hidden = selected !== null;
   form.hidden = selected === null;
   ColorPicker.close();
+  renderClipButtons();
   if (selected === null) return;
   const k = currentKey() ?? DEFAULT_KEY();
   const row = Math.floor(selected / draft.cols) + 1;
@@ -802,6 +1009,7 @@ function setStyleField(k, field, value) {
  * only this field is copied to all of them (their other settings stay as they are).
  */
 function changeStyle(field, value) {
+  changeTag = `${pageId}/${isMulti() ? [...multi].join(',') : selected}/${field}`;
   if (!isMulti()) return commitFromForm();
   const keys = draft.pages[pageId].keys;
   for (const i of multi) {
@@ -973,6 +1181,7 @@ function commitFromForm() {
 
 form.addEventListener('input', (e) => {
   if (e.target.id === 'f-action') return;
+  changeTag = `${pageId}/${selected}/${e.target.id || 'field'}`;
   if (isMulti()) {
     // Only the look can change while several keys are selected.
     if (e.target.id === 'f-title-pos') changeStyle('titlePosition', e.target.value);
@@ -1091,12 +1300,7 @@ $('f-page-new').onclick = async () => {
   renderAll();
   scheduleSave();
 };
-$('f-clear').onclick = () => {
-  delete draft.pages[pageId].keys[selected];
-  renderGrid();
-  renderEditor();
-  scheduleSave();
-};
+$('f-clear').onclick = clearSelectedKeys;
 $('f-test').onclick = async () => {
   try {
     if ($('f-action').value.startsWith('live:')) {
