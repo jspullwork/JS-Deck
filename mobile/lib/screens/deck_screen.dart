@@ -259,13 +259,23 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
                 Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: layout!.backgroundDim))),
               ],
               Positioned.fill(
+                // Left/right: stay clear of the notch. Top/bottom: the grid is centred on the
+                // whole screen height (see _grid), so the gaps above and below are equal even
+                // though iPhones reserve room for the home bar at the bottom only.
                 child: SafeArea(
+                  top: false,
+                  bottom: false,
                   // All the height goes to the keys. The side columns hold the controls:
                   // left = close / connection status, right = pages.
                   child: Stack(
                     children: [
                       if (layout != null) Positioned.fill(child: _grid(layout)),
-                      Positioned(top: 0, left: 0, width: _pageBarSize, child: _closeButton(layout)),
+                      Positioned(
+                        top: MediaQuery.paddingOf(context).top,
+                        left: 0,
+                        width: _pageBarSize,
+                        child: _closeButton(layout),
+                      ),
                       if (layout != null && _hasPages(layout))
                         Positioned(
                           top: _pageBarSize,
@@ -357,7 +367,12 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     return LayoutBuilder(builder: (context, box) {
       final rows = layout.rows;
       final cols = layout.cols;
-      final (:size, :gap) = deckKeyGeometry(box.biggest, rows, cols);
+      // Size the keys as if the top/bottom system areas (home bar) were taken off, then centre
+      // the grid on the full height: same key size, equal gaps above and below. The keys reach
+      // at most half of the home-bar area, still clear of the bar itself.
+      final insets = MediaQuery.paddingOf(context);
+      final usable = Size(box.maxWidth, max(0.0, box.maxHeight - insets.top - insets.bottom));
+      final (:size, :gap) = deckKeyGeometry(usable, rows, cols);
 
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: _pageBarSize),
