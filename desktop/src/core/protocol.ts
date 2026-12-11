@@ -123,6 +123,8 @@ export interface Profile {
    */
   pageOrder?: string[];
   pages: Record<string, Page>;
+  /** Picture behind the keys on the phone. `dim` 0..0.9 darkens it so keys stay readable. */
+  background?: { image: string; dim?: number };
 }
 
 /** File format for profile import/export. */
@@ -212,6 +214,8 @@ export type ServerMessage =
       pageIndex?: number;
       pageCount?: number;
       keys: WireKey[];
+      /** Deck background: by id for phones with the 'images' capability, inline otherwise. */
+      background?: { image?: string; imageId?: string; dim: number };
     }
   | { type: 'keyResult'; pageId: string; index: number; ok: boolean; error?: string }
   /** Key pictures by id (data: URLs). Sent before the layout that needs them, then the rest in the background. */

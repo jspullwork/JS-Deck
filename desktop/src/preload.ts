@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('jsdeck', {
   revokeDevice: (deviceId: string) => ipcRenderer.invoke('device:revoke', deviceId),
   rotatePairing: () => ipcRenderer.invoke('pairing:rotate'),
   pickImage: () => ipcRenderer.invoke('dialog:image'),
+  /** Opens a picture for the phone background; resolves to a JPEG data URL or null. */
+  pickBackground: () => ipcRenderer.invoke('dialog:background'),
   /** Opens a file picker; resolves to { target, title, image? } or null. */
   pickTarget: () => ipcRenderer.invoke('dialog:target'),
   /** Local path of a File from a drag & drop event (File.path no longer exists in Electron). */

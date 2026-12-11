@@ -117,7 +117,46 @@ $('server-name').addEventListener('change', async (e) => {
 
 // ---------------- pages / grid ----------------
 
+/** Phone background: the sidebar controls and the grid preview. */
+function renderBackground() {
+  const bg = draft.background;
+  const dim = bg?.dim ?? 0.3;
+  $('bg-thumb').style.backgroundImage = bg ? `url("${bg.image}")` : '';
+  $('bg-clear').hidden = !bg;
+  $('bg-dim').disabled = !bg;
+  $('bg-dim').value = String(Math.round(dim * 100));
+  $('bg-dim-value').textContent = bg ? `${Math.round(dim * 100)}%` : '';
+  const grid = $('grid');
+  grid.style.backgroundImage = bg ? `linear-gradient(rgba(0,0,0,${dim}), rgba(0,0,0,${dim})), url("${bg.image}")` : '';
+  grid.style.backgroundSize = 'cover';
+  grid.style.backgroundPosition = 'center';
+}
+
+$('bg-pick').onclick = async () => {
+  try {
+    const image = await api.pickBackground();
+    if (!image) return;
+    draft.background = { image, dim: draft.background?.dim ?? 0.3 };
+    renderBackground();
+    scheduleSave();
+  } catch (e) {
+    $('save-status').textContent = '배경 이미지 실패: ' + cleanErr(e);
+  }
+};
+$('bg-clear').onclick = () => {
+  delete draft.background;
+  renderBackground();
+  scheduleSave();
+};
+$('bg-dim').addEventListener('input', () => {
+  if (!draft.background) return;
+  draft.background.dim = Number($('bg-dim').value) / 100;
+  renderBackground();
+  scheduleSave();
+});
+
 function renderAll() {
+  renderBackground();
   renderToolbar();
   renderGrid();
   renderEditor();

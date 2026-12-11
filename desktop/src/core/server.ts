@@ -235,6 +235,20 @@ export class DeckServer extends EventEmitter {
       .map(([i, k]) => this.forSession(s, this.wireKey(page.id, Number(i), k), needed))
       .filter((k) => k.index < profile.rows * profile.cols)
       .sort((a, b) => a.index - b.index);
+    let background: { image?: string; imageId?: string; dim: number } | undefined;
+    if (profile.background?.image) {
+      background = { dim: profile.background.dim ?? 0.3 };
+      if (s.caps.has('images')) {
+        const id = this.imageId(profile.background.image);
+        if (!s.sentImages.has(id)) {
+          needed[id] = profile.background.image;
+          s.sentImages.add(id);
+        }
+        background.imageId = id;
+      } else {
+        background.image = profile.background.image;
+      }
+    }
     // Pictures this page needs and the phone doesn't have yet go first, so the layout draws complete.
     if (Object.keys(needed).length) s.send({ type: 'images', images: needed });
     s.liveCache = new Map(keys.filter((k) => page.keys[k.index]?.live).map((k) => [k.index, JSON.stringify(k)]));
@@ -249,6 +263,7 @@ export class DeckServer extends EventEmitter {
       canGoBack: s.pageStack.length > 1,
       ...(pageIndex >= 0 ? { pageIndex, pageCount: order.length } : {}),
       keys,
+      ...(background ? { background } : {}),
     });
     this.schedulePrefetch(s);
   }

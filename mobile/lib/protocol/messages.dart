@@ -103,6 +103,11 @@ class DeckLayout {
   final int? pageIndex;
   final int? pageCount;
   final Map<int, WireKey> keys;
+  /// Background picture behind the keys: by id (see ImageStore) or inline data URL.
+  final String? backgroundImageId;
+  final String? backgroundImage;
+  /// 0..0.9 black overlay on the background.
+  final double backgroundDim;
 
   const DeckLayout({
     required this.pageId,
@@ -113,6 +118,9 @@ class DeckLayout {
     this.pageIndex,
     this.pageCount,
     required this.keys,
+    this.backgroundImageId,
+    this.backgroundImage,
+    this.backgroundDim = 0,
   });
 
   /// Applies a partial `keys` update (live keys) to this page.
@@ -125,6 +133,9 @@ class DeckLayout {
         pageIndex: pageIndex,
         pageCount: pageCount,
         keys: {...keys, for (final k in updated) k.index: k},
+        backgroundImageId: backgroundImageId,
+        backgroundImage: backgroundImage,
+        backgroundDim: backgroundDim,
       );
 
   factory DeckLayout.fromJson(Map<String, dynamic> j) {
@@ -142,6 +153,9 @@ class DeckLayout {
       pageIndex: (j['pageIndex'] as num?)?.toInt(),
       pageCount: (j['pageCount'] as num?)?.toInt(),
       keys: keys,
+      backgroundImageId: (j['background'] as Map?)?['imageId'] as String?,
+      backgroundImage: (j['background'] as Map?)?['image'] as String?,
+      backgroundDim: ((j['background'] as Map?)?['dim'] as num?)?.toDouble() ?? 0,
     );
   }
 }

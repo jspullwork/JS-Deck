@@ -159,6 +159,12 @@ export function validateProfile(p: Profile): void {
       }
     }
   }
+  if (p.background !== undefined) {
+    const bg = p.background;
+    if (!bg || typeof bg.image !== 'string' || !bg.image.startsWith('data:image/')) throw new Error('background must be an image');
+    if (bg.image.length > 4 * 1024 * 1024) throw new Error('background image is too large (max 4MB)');
+    if (bg.dim !== undefined && !(bg.dim >= 0 && bg.dim <= 0.9)) throw new Error('background dim must be 0..0.9');
+  }
   if (p.pageOrder !== undefined) {
     if (!Array.isArray(p.pageOrder)) throw new Error('pageOrder must be an array');
     for (const id of p.pageOrder) if (!p.pages[id]) throw new Error(`pageOrder references missing page: ${id}`);

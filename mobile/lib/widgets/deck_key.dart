@@ -114,7 +114,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       return SizedBox(
         width: s,
         height: s,
-        child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xFF1A1D23), borderRadius: radius)),
+        child: DecoratedBox(decoration: BoxDecoration(color: const Color(0x801A1D23), borderRadius: radius)),
       );
     }
 

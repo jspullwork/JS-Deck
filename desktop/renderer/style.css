@@ -286,3 +286,11 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 #editor-form button.link { color: var(--accent); }
 /* step tools (↑ ↓ ✕) stay compact */
 #editor-form .step-head button { height: 26px; width: 26px; padding: 0; font-size: 12px; }
+
+/* phone background picker */
+.bg-row { display: flex; gap: 10px; align-items: flex-start; }
+.bg-thumb { width: 54px; height: 72px; flex: none; border-radius: 6px; border: 1px solid var(--border); background: #0d0e11 center / cover no-repeat; }
+#bg-dim { width: 100%; padding: 0; }
+
+/* empty slots let the phone background show through (same as on the phone) */
+.key.empty { background: rgba(26, 29, 35, .5); }

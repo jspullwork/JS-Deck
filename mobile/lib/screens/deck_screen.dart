@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../main.dart';
 import '../protocol/messages.dart';
 import '../services/deck_connection.dart';
+import '../services/image_store.dart';
 import '../widgets/deck_key.dart';
 
 /// Full-screen button grid for the connected PC.
@@ -197,6 +198,22 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     );
   }
 
+  // Inline background (older PCs): decoded once, reused while it doesn't change.
+  String? _inlineBgSrc;
+  MemoryImage? _inlineBg;
+
+  ImageProvider? _background(DeckLayout l) {
+    if (l.backgroundImageId != null) return conn.images.get(l.backgroundImageId!);
+    final src = l.backgroundImage;
+    if (src == null) return null;
+    if (src != _inlineBgSrc) {
+      _inlineBgSrc = src;
+      final bytes = decodeDataUrl(src);
+      _inlineBg = bytes == null ? null : MemoryImage(bytes);
+    }
+    return _inlineBg;
+  }
+
   Widget _deck(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
@@ -207,8 +224,13 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
             final layout = conn.layout;
             // Landscape: height is the scarce dimension, so the page bar goes on the right.
             final side = MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
+            final bg = layout == null ? null : _background(layout);
             return Stack(
               children: [
+                if (bg != null) ...[
+                  Positioned.fill(child: Image(image: bg, fit: BoxFit.cover, gaplessPlayback: true)),
+                  Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: layout!.backgroundDim))),
+                ],
                 if (layout != null) Positioned.fill(child: _grid(layout, side: side)),
                 Positioned(top: 4, left: 4, child: _topBar(layout)),
                 if (layout != null && _hasPages(layout))

@@ -56,6 +56,19 @@
           </select>
         </label>
         <p class="muted small">연결된 모든 폰에 바로 적용됩니다. 꺼진 화면은 한 번 누르면 다시 켜집니다.</p>
+        <h2 style="margin-top:14px">폰 배경 이미지</h2>
+        <div class="bg-row">
+          <div id="bg-thumb" class="bg-thumb"></div>
+          <div class="grow">
+            <div class="row gap">
+              <button id="bg-pick" class="grow">선택…</button>
+              <button id="bg-clear" class="link" hidden>제거</button>
+            </div>
+            <label class="small muted" style="margin-top:8px">어둡게 <span id="bg-dim-value"></span>
+              <input id="bg-dim" type="range" min="0" max="80" step="5" />
+            </label>
+          </div>
+        </div>
         <h2 style="margin-top:14px">버튼 구성 파일</h2>
         <p class="muted small">다른 PC나 동료와 버튼 구성을 주고받을 수 있습니다. 프로그램 경로는 PC마다 다를 수 있어요.</p>
         <div class="row gap">

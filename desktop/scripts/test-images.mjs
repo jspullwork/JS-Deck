@@ -26,6 +26,7 @@ app.config.update((c) => {
       a: { id: 'a', name: 'A', keys: { 0: { image: pic(1), action: { type: 'none' } }, 1: { image: pic(2), action: { type: 'none' } } } },
       b: { id: 'b', name: 'B', keys: { 0: { image: pic(3), action: { type: 'none' } }, 1: { image: pic(1), action: { type: 'none' } } } },
     },
+    background: { image: 'data:image/jpeg;base64,' + Buffer.alloc(60_000, 9).toString('base64'), dim: 0.4 },
   };
 });
 await app.start();
@@ -53,7 +54,8 @@ const layoutA = c.log[firstLayout];
 assert(layoutA.m.keys.every((k) => k.imageId && !k.image), 'layout carries picture ids, not pictures');
 assert(layoutA.bytes < 2000, `page A layout is small (${layoutA.bytes} bytes instead of ~80KB)`);
 const allIds = new Set(c.log.filter((x) => x.m.type === 'images').flatMap((x) => Object.keys(x.m.images)));
-assert(allIds.size === 3, `every distinct picture is sent exactly once, page B prefetched too (${allIds.size} of 3)`);
+assert(allIds.size === 4, `every distinct picture (3 keys + background) is sent exactly once (${allIds.size} of 4)`);
+assert(layoutA.m.background?.imageId && !layoutA.m.background.image && layoutA.m.background.dim === 0.4, 'layout carries the background by id with its dim');
 
 // flip to page B: nothing new to send
 const before = c.log.length;
@@ -74,6 +76,7 @@ c.send({ type: 'pair', code: app.pairing.current().code });
 await c.wait(400);
 const oldLayout = c.log.find((x) => x.m.type === 'layout');
 assert(oldLayout.m.keys.every((k) => k.image && !k.imageId) && !c.log.some((x) => x.m.type === 'images'), 'older phones get pictures inline as before');
+assert(oldLayout.m.background?.image?.startsWith('data:image/jpeg'), 'older phones get the background inline');
 c.ws.close();
 
 await app.stop();

@@ -199,6 +199,20 @@ function registerIpc() {
     // Keys are small; 144px keeps payloads light while staying sharp on 3x screens.
     return img.resize({ width: KEY_IMAGE_SIZE, height: KEY_IMAGE_SIZE, quality: 'best' }).toDataURL();
   });
+  ipcMain.handle('dialog:background', async () => {
+    const r = await dialog.showOpenDialog(win!, {
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let img = nativeImage.createFromPath(r.filePaths[0]);
+    if (img.isEmpty()) throw new Error('이미지를 읽지 못했습니다');
+    // Phones are at most ~2400 px tall; 1920 px on the long side keeps it sharp and light.
+    const { width, height } = img.getSize();
+    const scale = Math.min(1, 1920 / Math.max(width, height));
+    if (scale < 1) img = img.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
+    return 'data:image/jpeg;base64,' + img.toJPEG(85).toString('base64');
+  });
   ipcMain.handle('dialog:target', async () => {
     const r = await dialog.showOpenDialog(win!, {
       properties: process.platform === 'darwin' ? ['openFile', 'openDirectory', 'treatPackageAsDirectory'] : ['openFile'],
