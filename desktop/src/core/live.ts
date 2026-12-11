@@ -5,6 +5,7 @@
 import * as os from 'node:os';
 import { spawn, ChildProcess } from 'node:child_process';
 import type { KeyConfig, LiveSpec, WireKey } from './protocol';
+import { AudioSampler, FakeAudio } from './audio';
 
 /** Fields that override the key's static appearance. */
 export type LiveView = Pick<WireKey, 'icon' | 'title' | 'color' | 'progress' | 'meters' | 'stopwatch'>;
@@ -83,7 +84,9 @@ class GpuSampler {
   private start(): void {
     const script = [
       "$ErrorActionPreference = 'SilentlyContinue'",
+      '$parent = [int]$env:JSDECK_PARENT_PID',
       'while ($true) {',
+      '  if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) { exit }',
       "  $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples",
       "  if ($s) { [Console]::Out.WriteLine([math]::Round(($s | Measure-Object CookedValue -Sum).Sum)) } else { [Console]::Out.WriteLine('NA') }",
       '  Start-Sleep -Milliseconds 500',
@@ -92,6 +95,8 @@ class GpuSampler {
     const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true,
+      // The sampler exits by itself when this process is gone (crash / forced quit included).
+      env: { ...process.env, JSDECK_PARENT_PID: String(process.pid) },
     });
     this.proc = proc;
     let buf = '';
@@ -133,6 +138,16 @@ export class LiveManager {
   private readonly clocks = new Map<string, ClockState>();
   private readonly cpu = new CpuSampler();
   private readonly gpu = new GpuSampler();
+  private readonly audio: AudioSampler | FakeAudio;
+
+  constructor(opts: { dryRun?: boolean } = {}) {
+    this.audio = opts.dryRun ? new FakeAudio() : new AudioSampler();
+  }
+
+  /** Called when something changes outside a tick (e.g. muted from the keyboard): push keys now. */
+  set onChange(cb: (() => void) | undefined) {
+    this.audio.onChange = cb;
+  }
   private cpuValue = 0;
   private cpuSampledAt = 0;
 
@@ -160,6 +175,10 @@ export class LiveManager {
 
   /** Timer/stopwatch keys take presses themselves. Returns true if handled. */
   press(id: string, spec: LiveSpec, long: boolean): boolean {
+    if (spec.kind === 'speaker' || spec.kind === 'mic') {
+      this.audio.toggle(spec.kind);
+      return true;
+    }
     if (spec.kind !== 'timer' && spec.kind !== 'stopwatch') return false;
     const now = Date.now();
     const s = this.state(id);
@@ -238,6 +257,19 @@ export class LiveManager {
         const text = meters.map((m) => `${m.label} ${m.value === null ? '--' : m.value + '%'}`).join(' · ');
         return { icon: '', title: text, meters };
       }
+      case 'speaker': {
+        const s = this.audio.get().speaker;
+        if (!s) return { icon: '🔈', title: process.platform === 'win32' ? '--' : 'Windows 전용' };
+        if (s.muted) return { icon: '🔇', title: key.title || '음소거', color: '#8a2d2d', progress: s.volume / 100 };
+        const icon = s.volume === 0 ? '🔈' : s.volume < 50 ? '🔉' : '🔊';
+        return { icon, title: `${s.volume}%`, progress: s.volume / 100 };
+      }
+      case 'mic': {
+        const m = this.audio.get().mic;
+        if (!m) return { icon: '🎙️', title: process.platform === 'win32' ? '마이크 없음' : 'Windows 전용' };
+        if (m.muted) return { icon: '🎙️', title: '마이크 꺼짐', color: '#8a2d2d' };
+        return { icon: '🎙️', title: key.title || '마이크 켜짐' };
+      }
       case 'cpu': {
         const p = this.cpuPercent();
         return { icon: `${p}%`, title: title('CPU'), progress: p / 100 };
@@ -261,5 +293,6 @@ export class LiveManager {
 
   dispose(): void {
     this.gpu.stop();
+    this.audio.stop();
   }
 }

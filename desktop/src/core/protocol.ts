@@ -71,6 +71,9 @@ export type LiveSpec =
   | { kind: 'stopwatch' }
   /** CPU, memory and GPU usage together, one row each. */
   | { kind: 'system' }
+  /** Real speaker / microphone state (mute + volume) of the PC; pressing toggles mute. */
+  | { kind: 'speaker' }
+  | { kind: 'mic' }
   /** Single meters (older configs; the editor now offers `system` instead). */
   | { kind: 'cpu' }
   | { kind: 'memory' }

@@ -101,18 +101,33 @@ c.send({ type: 'press', pageId: 'home', index: 2, long: true });
 r = await c.next('keyResult');
 assert(r.ok && r.index === 2, 'long press runs the long action');
 
-// Toggle: key 8 flips state on every press and the layout is re-sent.
-let k8 = layout.keys.find((k) => k.index === 8);
-assert(k8.toggled === false && k8.icon === '🔊', 'toggle key starts in state 1');
-c.send({ type: 'press', pageId: 'home', index: 8 });
+// Toggle: key 5 (재생 ▶ / 일시정지 ⏸) flips state on every press and the layout is re-sent.
+let k5 = layout.keys.find((k) => k.index === 5);
+assert(k5.toggled === false && k5.icon === '▶️', 'toggle key starts in state 1');
+c.send({ type: 'press', pageId: 'home', index: 5 });
 r = await c.next('keyResult');
 layout = await c.next('layout');
-k8 = layout.keys.find((k) => k.index === 8);
-assert(r.ok && k8.toggled === true && k8.icon === '🔇' && k8.title === '음소거', 'toggle press switches to state 2');
-c.send({ type: 'press', pageId: 'home', index: 8 });
+k5 = layout.keys.find((k) => k.index === 5);
+assert(r.ok && k5.toggled === true && k5.icon === '⏸️' && k5.title === '일시정지', 'toggle press switches to state 2');
+c.send({ type: 'press', pageId: 'home', index: 5 });
 await c.next('keyResult');
 layout = await c.next('layout');
-assert(layout.keys.find((k) => k.index === 8).toggled === false, 'second press switches back');
+assert(layout.keys.find((k) => k.index === 5).toggled === false, 'second press switches back');
+
+// Speaker key (8) shows the real audio state (a fake device in dry-run); pressing mutes.
+let spk = layout.keys.find((k) => k.index === 8);
+assert(spk.icon !== '🔇' && /%$/.test(spk.title), `speaker key shows the volume (${spk.icon} ${spk.title})`);
+c.send({ type: 'press', pageId: 'home', index: 8 });
+await c.next('keyResult');
+let su = await c.next('keys', 3000);
+while (!su.keys.some((k) => k.index === 8)) su = await c.next('keys', 3000);
+spk = su.keys.find((k) => k.index === 8);
+assert(spk.icon === '🔇' && spk.color === '#8a2d2d', 'pressing the speaker key mutes, and the key turns red right away');
+c.send({ type: 'press', pageId: 'home', index: 8 });
+await c.next('keyResult');
+su = await c.next('keys', 3000);
+while (!su.keys.some((k) => k.index === 8)) su = await c.next('keys', 3000);
+assert(su.keys.find((k) => k.index === 8).icon !== '🔇', 'pressing again unmutes');
 
 // Pages: home is page 1 of 2; navigate moves between top-level pages.
 assert(layout.pageIndex === 0 && layout.pageCount === 2, 'layout reports page position');

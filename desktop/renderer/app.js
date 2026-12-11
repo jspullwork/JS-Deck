@@ -158,6 +158,8 @@ function livePreview(k) {
     case 'timer': return { icon: dur(l.seconds), title: k.title || '타이머', progress: 1 };
     case 'stopwatch': return { icon: '00:00:00', title: k.title || '스톱워치' };
     case 'system': return { icon: '', title: '', meters: [['CPU', 37], ['MEM', 52], ['GPU', 18]] };
+    case 'speaker': return { icon: '🔊', title: '65%', progress: 0.65 };
+    case 'mic': return { icon: '🎙️', title: k.title || '마이크 켜짐' };
     case 'cpu': return { icon: '37%', title: k.title || 'CPU', progress: 0.37 };
     case 'memory': return { icon: '52%', title: k.title || '메모리', progress: 0.52 };
     case 'gpu': return { icon: '18%', title: k.title || 'GPU', progress: 0.18 };
@@ -675,7 +677,7 @@ const ACTION_LABELS = {
   none: '동작 없음', hotkey: '단축키', text: '텍스트 입력', open: '열기', media: '미디어', multi: '멀티 액션',
   page: '폴더 열기', back: '뒤로', pageNext: '다음 페이지', pagePrev: '이전 페이지', delay: '대기',
 };
-const LIVE_LABELS = { clock: '시계', timer: '타이머', stopwatch: '스톱워치', system: '시스템 사용량', cpu: 'CPU', memory: '메모리', gpu: 'GPU' };
+const LIVE_LABELS = { clock: '시계', timer: '타이머', stopwatch: '스톱워치', system: '시스템 사용량', speaker: '스피커 음소거', mic: '마이크 음소거', cpu: 'CPU', memory: '메모리', gpu: 'GPU' };
 
 function describeAction(a) {
   if (!a) return ACTION_LABELS.none;
@@ -695,7 +697,13 @@ function summarizeKey(k) {
   const parts = [];
   if (k.live) {
     const label = LIVE_LABELS[k.live.kind] ?? k.live.kind;
-    parts.push(['timer', 'stopwatch'].includes(k.live.kind) ? label + ' (누르면 시작/정지, 길게 누르면 초기화)' : '실시간 ' + label);
+    parts.push(
+      ['timer', 'stopwatch'].includes(k.live.kind)
+        ? label + ' (누르면 시작/정지, 길게 누르면 초기화)'
+        : ['speaker', 'mic'].includes(k.live.kind)
+          ? label + ' (누르면 켜기/끄기)'
+          : '실시간 ' + label,
+    );
     if (k.action && k.action.type !== 'none') parts.push(describeAction(k.action));
   } else {
     parts.push(describeAction(k.action));
@@ -1136,6 +1144,8 @@ const LIVE_NOTES = {
   timer: '누르면 시작/일시정지, 길게 누르면 초기화. 끝나면 빨갛게 깜빡이고, 한 번 누르면 멈춥니다.',
   stopwatch: '누르면 시작/일시정지, 길게 누르면 0으로 돌아갑니다.',
   system: 'CPU · 메모리 · GPU 사용량을 1초마다 보여줍니다. GPU는 처음 몇 초 동안 "--"로 표시됩니다.',
+  speaker: 'PC의 실제 스피커 상태(볼륨 · 음소거)를 보여주고, 누르면 음소거를 켜고 끕니다. 키보드나 Windows에서 바꿔도 바로 반영됩니다.',
+  mic: 'PC의 실제 마이크 음소거 상태를 보여주고, 누르면 켜고 끕니다. 회의 프로그램 밖에서 바꿔도 바로 반영됩니다.',
 };
 
 function liveKindChosen() {

@@ -129,16 +129,19 @@ export class DeckServer extends EventEmitter {
   private liveTimer?: NodeJS.Timeout;
   private lastProfileJson: string;
   private lastScreenTimeout: number;
-  readonly live = new LiveManager();
+  readonly live: LiveManager;
   port = 0;
 
   constructor(
     readonly config: ConfigStore,
     readonly pairing: PairingManager,
     private readonly runner: ActionRunner,
+    opts: { dryRun?: boolean } = {},
   ) {
     super();
+    this.live = new LiveManager({ dryRun: opts.dryRun });
     this.lastProfileJson = JSON.stringify(config.get().profile);
+    this.live.onChange = () => this.tickLive();
     this.lastScreenTimeout = config.get().phoneScreenTimeout;
     // Push layout changes from the editor to every connected phone immediately.
     config.on('change', () => this.onConfigChange());

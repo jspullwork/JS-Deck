@@ -67,16 +67,18 @@ export function defaultProfile(): Profile {
           },
           '3': { title: 'Browser', icon: '🌐', color: '#1f8a5b', action: { type: 'open', target: 'https://www.google.com' } },
           '4': { title: 'Media', icon: '🎵', color: '#7a3fd1', action: { type: 'page', pageId: 'media' } },
-          '5': { title: 'Play/Pause', icon: '⏯️', color: '#333842', action: { type: 'media', command: 'playpause' } },
+          // Toggle example: the key shows ▶ / ⏸ alternately.
+          '5': {
+            title: '재생',
+            icon: '▶️',
+            color: '#333842',
+            action: { type: 'media', command: 'playpause' },
+            toggle: { title: '일시정지', icon: '⏸️', color: '#1f5a8a', action: { type: 'media', command: 'playpause' } },
+          },
           '6': { title: 'Vol -', icon: '🔉', color: '#333842', action: { type: 'media', command: 'voldown' } },
           '7': { title: 'Vol +', icon: '🔊', color: '#333842', action: { type: 'media', command: 'volup' } },
-          '8': {
-            title: '소리 켜짐',
-            icon: '🔊',
-            color: '#333842',
-            action: { type: 'media', command: 'mute' },
-            toggle: { title: '음소거', icon: '🔇', color: '#8a2d2d', action: { type: 'media', command: 'mute' } },
-          },
+          // Shows the PC's real speaker state (stays right when muted elsewhere); press = mute.
+          '8': { color: '#333842', live: { kind: 'speaker' }, action: { type: 'none' } },
           '9': { title: 'Hello', icon: '👋', color: '#c2571a', action: { type: 'text', text: '안녕하세요! Hello from JS-Deck' } },
           '14': { title: '다음 페이지', icon: '➡️', color: '#555c66', action: { type: 'pageNext' } },
         },
@@ -91,6 +93,7 @@ export function defaultProfile(): Profile {
           '3': { title: '5분 타이머', color: '#2d3a1d', live: { kind: 'timer', seconds: 300 }, action: { type: 'none' } },
           '4': { color: '#3a2d1d', live: { kind: 'stopwatch' }, action: { type: 'none' } },
           '5': { color: '#1f2633', live: { kind: 'system' }, action: { type: 'open', target: 'taskmgr.exe' } },
+          '6': { color: '#333842', live: { kind: 'mic' }, action: { type: 'none' } },
         },
       },
       media: {
@@ -147,7 +150,7 @@ export function validateProfile(p: Profile): void {
         throw new Error(`${where}: bad titleSize`);
       }
       if (key.live) {
-        const kinds = ['clock', 'timer', 'stopwatch', 'system', 'cpu', 'memory', 'gpu'];
+        const kinds = ['clock', 'timer', 'stopwatch', 'system', 'speaker', 'mic', 'cpu', 'memory', 'gpu'];
         if (!kinds.includes(key.live.kind)) throw new Error(`${where}: unknown live kind ${key.live.kind}`);
         if (key.live.kind === 'timer') {
           const s = key.live.seconds;

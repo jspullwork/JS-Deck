@@ -20,7 +20,7 @@ export class DeckApp {
   constructor(opts: { dataDir: string; opener: Opener; dryRun?: boolean }) {
     this.config = new ConfigStore(opts.dataDir);
     this.input = opts.dryRun ? new DryRunInputDriver() : new NutInputDriver();
-    this.server = new DeckServer(this.config, this.pairing, new ActionRunner(this.input, opts.opener));
+    this.server = new DeckServer(this.config, this.pairing, new ActionRunner(this.input, opts.opener), { dryRun: opts.dryRun });
   }
 
   async start(): Promise<void> {
