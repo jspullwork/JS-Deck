@@ -2,7 +2,7 @@
  * Electron entry: runs the deck server in the main process, shows a tray icon,
  * and hosts the profile editor / pairing window.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, screen, shell, systemPreferences, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, screen, shell, systemPreferences, Tray } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DeckApp } from './core/app';
@@ -277,6 +277,9 @@ function registerIpc() {
     });
     applyLoginItem(!!enabled);
   });
+  // Colour values copied / pasted in the colour picker (text only).
+  ipcMain.handle('clipboard:read', async () => (await clipboard.readText()).slice(0, 200));
+  ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(String(text).slice(0, 200)));
   ipcMain.handle('action:test', async (_e, action) => {
     const { ActionRunner } = await import('./core/actions');
     await new ActionRunner(deck.input, electronOpener).run(action, { goToPage() {}, goBack() {}, stepPage() {} });

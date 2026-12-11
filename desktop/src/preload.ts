@@ -25,4 +25,6 @@ contextBridge.exposeInMainWorld('jsdeck', {
   /** Open dialog → replaces the profile; resolves to the profile name or null. */
   importProfile: () => ipcRenderer.invoke('profile:import'),
   testAction: (action: unknown) => ipcRenderer.invoke('action:test', action),
+  readClipboard: () => ipcRenderer.invoke('clipboard:read'),
+  writeClipboard: (text: string) => ipcRenderer.invoke('clipboard:write', text),
 });

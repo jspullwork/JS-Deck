@@ -24,6 +24,24 @@ const ColorPicker = (() => {
     return pct >= 100 ? base : base + hex2((pct / 100) * 255);
   }
 
+  /**
+   * Colour text copied from anywhere: #RGB, #RRGGBB, #RRGGBBAA (with or without #),
+   * rgb(r, g, b) or rgba(r, g, b, a). Returns { r, g, b, a } or null.
+   */
+  function parseText(text) {
+    const t = String(text ?? '').trim();
+    let m = /^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(t);
+    if (m) {
+      const h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+      return parse('#' + h.toLowerCase());
+    }
+    m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)(%?)\s*)?\)$/i.exec(t);
+    if (!m) return null;
+    let a = m[4] === undefined ? 1 : Number(m[4]);
+    if (m[5]) a /= 100;
+    return { r: clamp(+m[1], 0, 255), g: clamp(+m[2], 0, 255), b: clamp(+m[3], 0, 255), a: clamp(a, 0, 1) };
+  }
+
   const css = (v) => {
     const c = parse(v);
     return `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
@@ -87,21 +105,55 @@ const ColorPicker = (() => {
       return i;
     };
     const hex = input('cp-hex');
-    hex.maxLength = 7;
+    hex.maxLength = 9;
     hex.spellcheck = false;
     const r = input('', 255);
     const g = input('', 255);
     const b = input('', 255);
     const a = input('', 100);
     const cell = (el, label) => make('label', 'cp-cell', [el, make('span', '', [label])]);
+    const button = (text, title) => {
+      const b = make('button', 'cp-btn', [text]);
+      b.type = 'button';
+      b.title = title;
+      return b;
+    };
+    const copy = button('복사', '이 색(불투명도 포함)을 복사합니다. 예: #2D6CDF, 반투명이면 #2D6CDF80');
+    const paste = button('붙여넣기', '복사해 둔 색을 붙여넣습니다 (#RRGGBB, #RRGGBBAA, rgb(), rgba())');
+    const note = make('span', 'cp-note');
     pop = make('div', 'cp', [
       sv,
       make('div', 'cp-row', [eye, preview, make('div', 'cp-sliders', [hue, alphaBar])]),
       make('div', 'cp-inputs', [cell(hex, 'HEX'), cell(r, 'R'), cell(g, 'G'), cell(b, 'B'), cell(a, '불투명도')]),
+      make('div', 'cp-actions', [copy, paste, note]),
     ]);
     pop.hidden = true;
     document.body.append(pop);
-    ui = { sv, hue, alphaBar, alphaFill, preview, eye, hex, r, g, b, a };
+    ui = { sv, hue, alphaBar, alphaFill, preview, eye, hex, r, g, b, a, note };
+
+    copy.onclick = async () => {
+      const text = value().toUpperCase();
+      try {
+        await window.jsdeck.writeClipboard(text);
+        flash(`${text} 복사됨`);
+      } catch {
+        flash('복사하지 못했습니다');
+      }
+    };
+    paste.onclick = async () => {
+      let text = '';
+      try {
+        text = await window.jsdeck.readClipboard();
+      } catch {
+        /* no clipboard access */
+      }
+      const c = parseText(text);
+      if (!c) return flash('클립보드에 색 값이 없습니다');
+      hsv = rgbToHsv(c);
+      alpha = Math.round(c.a * 100) / 100;
+      emit();
+      flash('붙여넣음');
+    };
 
     drag(sv, (x, y) => {
       hsv.s = x;
@@ -128,11 +180,11 @@ const ColorPicker = (() => {
       }
     };
     hex.addEventListener('input', () => {
-      const v = hex.value.trim();
-      const m = /^#?([0-9a-f]{6})$/i.exec(v) ?? /^#?([0-9a-f]{3})$/i.exec(v);
-      if (!m) return;
-      const full = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
-      hsv = rgbToHsv(parse('#' + full));
+      // #RRGGBBAA (typed or pasted) also sets the opacity.
+      const c = /^#?[0-9a-f]{3}$|^#?[0-9a-f]{6}$|^#?[0-9a-f]{8}$/i.test(hex.value.trim()) ? parseText(hex.value) : null;
+      if (!c) return;
+      hsv = rgbToHsv(c);
+      if (hex.value.replace('#', '').trim().length === 8) alpha = Math.round(c.a * 100) / 100;
       emit({ keep: hex });
     });
     for (const i of [r, g, b]) {
@@ -200,6 +252,13 @@ const ColorPicker = (() => {
     if (keep !== ui.a) ui.a.value = Math.round(alpha * 100);
   }
 
+  let flashTimer = null;
+  function flash(text) {
+    ui.note.textContent = text;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (ui.note.textContent = ''), 1800);
+  }
+
   function emit(opts) {
     paint(opts);
     field?.set(value(), true);
@@ -213,6 +272,7 @@ const ColorPicker = (() => {
     hsv = rgbToHsv(c);
     alpha = c.a;
     pop.hidden = false;
+    ui.note.textContent = '';
     paint();
     // Below the swatch, or above it when there is no room; kept inside the window.
     const rc = f.button.getBoundingClientRect();
