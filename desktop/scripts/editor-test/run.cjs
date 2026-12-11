@@ -7,7 +7,7 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('node:path');
 
 const DESKTOP = path.resolve(__dirname, '..', '..');
-const { defaultProfile } = require(path.join(DESKTOP, 'dist', 'core', 'config.js'));
+const { defaultProfile, validateProfile } = require(path.join(DESKTOP, 'dist', 'core', 'config.js'));
 
 let failures = 0;
 const fail = (msg) => {
@@ -36,6 +36,12 @@ ipcMain.handle('state:get', () => ({
   pairing: { qr: '', code: '000000', expiresAt: Date.now() + 1e6 },
 }));
 ipcMain.handle('profile:save', (_e, p) => {
+  // Same check as the real app: the PC would refuse a profile that doesn't pass.
+  try {
+    validateProfile(p);
+  } catch (e) {
+    fail('저장된 프로필이 검사를 통과하지 못함: ' + e.message);
+  }
   saved = p;
 });
 
@@ -235,6 +241,38 @@ app.whenReady().then(async () => {
     await select(9);
     await field('f-text', '다른 인사');
     check('직접 고른 아이콘(👋)은 그대로', await icon(9), '👋');
+  }
+
+  // ---------------------------------------------------------------- grid size
+  console.log('행·열 바꾸기');
+  {
+    await open(defaultProfile());
+    const all = () => js(`Array.from({ length: draft.rows * draft.cols }, (_, i) => draft.pages.home.keys[i]?.title ?? '')`);
+    const original = await all(); // 3 x 5
+    const setGrid = async (rows, cols) => {
+      await js(`$('rows').value = ${rows}; $('cols').value = ${cols}; $('rows').dispatchEvent(new Event('change'));`);
+      await sleep(100);
+    };
+    const at = (r, c) => js(`draft.pages.home.keys[${r} * draft.cols + ${c}]?.title ?? ''`);
+    await setGrid(3, 4);
+    check('열을 줄여도 키가 제 행·열에 그대로 (2행 1열)', await at(1, 0), original[5]);
+    check('  3행 4열', await at(2, 3), original[13]);
+    const expectHidden = ['0,4', '1,4', '2,4'].filter((pos) => {
+      const [r, c] = pos.split(',').map(Number);
+      return original[r * 5 + c] !== '';
+    });
+    check('  밖으로 나간 키는 숨겨 둠', await js(`Object.keys(draft.pages.home.hidden ?? {}).sort()`), expectHidden);
+    await setGrid(2, 4);
+    check('행도 줄이기', await at(1, 3), original[8]);
+    await setGrid(3, 5);
+    check('다시 3 x 5로 늘리면 15칸 모두 원래대로', await all(), original);
+    check('  숨긴 키 목록 비워짐', await js(`draft.pages.home.hidden === undefined`), true);
+    await setGrid(2, 3);
+    await key('z');
+    check('줄인 것을 되돌리기(Ctrl+Z)', [await js('draft.rows'), await js('draft.cols'), JSON.stringify(await all())], [3, 5, JSON.stringify(original)]);
+    await setGrid(2, 2);
+    await sleep(450);
+    check('PC에 저장된 프로필에도 숨긴 키가 남음', Object.keys(saved.pages.home.hidden ?? {}).length > 0, true);
   }
 
   console.log(failures ? `\n실패 ${failures}개` : '\n편집기 테스트 모두 통과');

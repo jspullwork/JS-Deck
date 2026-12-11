@@ -132,12 +132,19 @@ export function validateProfile(p: Profile): void {
   if (!p.pages || !p.pages[p.homePageId]) throw new Error('homePageId must reference an existing page');
   for (const [id, page] of Object.entries(p.pages)) {
     if (page.id !== id) throw new Error(`page id mismatch: ${id}`);
+    if (page.hidden !== undefined) {
+      if (!page.hidden || typeof page.hidden !== 'object') throw new Error(`page ${page.id}: hidden must be an object`);
+      for (const [pos, key] of Object.entries(page.hidden)) {
+        const m = /^(\d),(\d)$/.exec(pos);
+        if (!m || Number(m[1]) > 7 || Number(m[2]) > 7) throw new Error(`hidden key ${page.id}/${pos}: bad position`);
+        validateAction(key?.action, `hidden key ${page.id}/${pos}`);
+      }
+    }
     for (const [idx, key] of Object.entries(page.keys)) {
       const n = Number(idx);
-      if (!Number.isInteger(n) || n < 0 || n >= p.rows * p.cols) {
-        throw new Error(`key index out of range: ${page.id}/${idx}`);
-      }
       const where = `key ${page.id}/${idx}`;
+      // (message starts with "key <page>/<index>" so repairProfile can drop just this key)
+      if (!Number.isInteger(n) || n < 0 || n >= p.rows * p.cols) throw new Error(`${where}: index out of range`);
       validateAction(key.action, where);
       if (key.longAction) validateAction(key.longAction, `${where} long press`);
       if (key.toggle) validateAction(key.toggle.action, `${where} toggle`);
@@ -190,7 +197,16 @@ export function repairProfile(cfg: AppConfig): boolean {
       validateProfile(cfg.profile);
       return removed;
     } catch (e: any) {
-      const m = /key ([^/\s]+)\/(\d+)/.exec(String(e?.message ?? ''));
+      const msg = String(e?.message ?? '');
+      const h = /^hidden key ([^/\s]+)\/(\d,\d)/.exec(msg);
+      const hiddenPage = h && cfg.profile?.pages?.[h[1]];
+      if (hiddenPage?.hidden?.[h![2]]) {
+        console.warn(`[config] removed invalid hidden key ${h![1]}/${h![2]}:`, msg);
+        delete hiddenPage.hidden[h![2]];
+        removed = true;
+        continue;
+      }
+      const m = /^key ([^/\s]+)\/(\d+)/.exec(msg);
       const page = m && cfg.profile?.pages?.[m[1]];
       if (!m || !page || !page.keys?.[m[2]]) {
         // Not one key's fault: start from the default buttons but keep phones and settings.

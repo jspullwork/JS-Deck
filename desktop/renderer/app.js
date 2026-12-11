@@ -854,7 +854,7 @@ $('page-delete').onclick = () => {
   // Folder keys pointing at the deleted page become empty actions.
   const unlink = (a) => (a?.type === 'page' && a.pageId === pageId ? { type: 'none' } : a);
   for (const p of Object.values(draft.pages)) {
-    for (const k of Object.values(p.keys)) {
+    for (const k of [...Object.values(p.keys), ...Object.values(p.hidden ?? {})]) {
       k.action = unlink(k.action);
       if (k.longAction) k.longAction = unlink(k.longAction);
       if (k.toggle) k.toggle.action = unlink(k.toggle.action);
@@ -867,20 +867,57 @@ $('page-delete').onclick = () => {
   scheduleSave();
 };
 
+/**
+ * Rows / columns changed. Keys keep their row and column (not their running number, which
+ * would shift every key after the first row when the column count changes). Keys that no
+ * longer fit are kept in page.hidden and come back in the same place when the grid grows.
+ */
 function onGridSize() {
   const rows = Math.min(8, Math.max(1, Number($('rows').value) || 1));
   const cols = Math.min(8, Math.max(1, Number($('cols').value) || 1));
-  const total = rows * cols;
-  const overflow = Object.values(draft.pages).some((p) => Object.keys(p.keys).some((i) => Number(i) >= total));
+  if (rows === draft.rows && cols === draft.cols) return;
+  const oldCols = draft.cols;
+  let hiddenNow = 0;
+  let restored = 0;
   for (const p of Object.values(draft.pages)) {
-    for (const i of Object.keys(p.keys)) if (Number(i) >= total) delete p.keys[i];
+    const byPos = {}; // "row,col" -> key
+    const fromHidden = new Set();
+    for (const [i, k] of Object.entries(p.keys)) byPos[`${Math.floor(Number(i) / oldCols)},${Number(i) % oldCols}`] = k;
+    for (const [pos, k] of Object.entries(p.hidden ?? {})) {
+      if (byPos[pos]) continue; // a key placed there since wins
+      byPos[pos] = k;
+      fromHidden.add(pos);
+    }
+    const keys = {};
+    const hidden = {};
+    for (const [pos, k] of Object.entries(byPos)) {
+      const [r, c] = pos.split(',').map(Number);
+      if (r < rows && c < cols) {
+        keys[r * cols + c] = k;
+        if (fromHidden.has(pos)) restored++;
+      } else {
+        hidden[pos] = k;
+        if (!fromHidden.has(pos)) hiddenNow++;
+      }
+    }
+    p.keys = keys;
+    if (Object.keys(hidden).length) p.hidden = hidden;
+    else delete p.hidden;
   }
+  if (selected !== null) {
+    const r = Math.floor(selected / oldCols);
+    const c = selected % oldCols;
+    selected = r < rows && c < cols ? r * cols + c : null;
+  }
+  multi.clear();
   draft.rows = rows;
   draft.cols = cols;
-  if (selected !== null && selected >= total) selected = null;
   renderAll();
   scheduleSave();
-  if (overflow) $('save-status').textContent = '격자를 줄여 범위를 벗어난 키가 삭제되었습니다';
+  const notes = [];
+  if (hiddenNow) notes.push(`격자 밖의 키 ${hiddenNow}개를 숨겨 두었습니다 (다시 늘리면 돌아옵니다)`);
+  if (restored) notes.push(`숨겨 둔 키 ${restored}개를 되살렸습니다`);
+  if (notes.length) $('save-status').textContent = notes.join(' · ');
 }
 $('rows').onchange = onGridSize;
 $('cols').onchange = onGridSize;

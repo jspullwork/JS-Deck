@@ -116,6 +116,11 @@ export interface Page {
   name: string;
   /** Key index (row-major, 0-based) -> key */
   keys: Record<string, KeyConfig>;
+  /**
+   * Keys that fall outside the grid after it was made smaller, by "row,col". Kept (not sent to
+   * phones) so they come back in the same place when the grid grows again.
+   */
+  hidden?: Record<string, KeyConfig>;
 }
 
 export interface Profile {

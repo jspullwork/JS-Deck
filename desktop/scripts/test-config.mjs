@@ -37,6 +37,23 @@ console.warn = () => {}; // the repairs log on purpose
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// 1b) a key outside the grid and a broken hidden key: only those go, hidden keys stay
+{
+  const dir = tmpDir();
+  const profile = defaultProfile();
+  profile.pages.home.keys['40'] = { title: 'outside', action: { type: 'none' } };
+  profile.pages.home.hidden = {
+    '3,6': { title: 'kept', action: { type: 'hotkey', keys: ['a'] } },
+    '9,9': { title: 'bad position', action: { type: 'none' } },
+  };
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ profile }));
+  const cfg = new ConfigStore(dir).get();
+  check('key outside the grid removed, nothing else', !cfg.profile.pages.home.keys['40'] && cfg.profile.pages.home.keys['0']?.title === 'Copy');
+  check('  valid hidden key kept', cfg.profile.pages.home.hidden?.['3,6']?.title === 'kept');
+  check('  hidden key with a bad position removed', !cfg.profile.pages.home.hidden?.['9,9']);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 // 2) a profile that is broken as a whole: default buttons, but phones and name kept
 {
   const dir = tmpDir();
