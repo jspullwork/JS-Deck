@@ -23,6 +23,9 @@ class ImageStore {
 
   MemoryImage? get(String id) => _images[id];
 
+  /// Forget every picture (another PC: its pictures would only take memory).
+  void clear() => _images.clear();
+
   void put(String id, String dataUrl) {
     if (_images.containsKey(id)) return;
     final bytes = decodeDataUrl(dataUrl);

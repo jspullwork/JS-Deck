@@ -13,6 +13,11 @@ import { parseCommand, runCommand } from './core/command';
 import { describeFile, describeUrl, findRunningWindow, KEY_IMAGE_SIZE } from './fileinfo';
 import { focusWindow } from './core/win-windows';
 
+// Last line of defence: a stray error in a library callback must not take the deck down
+// (in the Electron app it would also pop up an error box). Log it and keep running.
+process.on('uncaughtException', (e) => console.error('[jsdeck] uncaught:', e));
+process.on('unhandledRejection', (e) => console.error('[jsdeck] unhandled rejection:', e));
+
 /** Launched by the OS at login: start quietly in the tray. */
 const START_HIDDEN = process.argv.includes('--hidden');
 

@@ -83,6 +83,8 @@ class DeckConnection extends ChangeNotifier {
 
   Future<void> connect(ConnectTarget t) async {
     await disconnect();
+    // Pictures are kept across reconnects to the same PC; another PC sends its own.
+    if (target?.serverId == null || target?.serverId != t.serverId) images.clear();
     target = t;
     serverName = t.name;
     _userClosed = false;
@@ -93,7 +95,30 @@ class DeckConnection extends ChangeNotifier {
     await _open(initial: true);
   }
 
+  /// The app went to the background / the screen turned off: close the socket (no live key
+  /// updates, no pings, no retries draining the battery) but keep the target. [onResume]
+  /// connects again.
+  Future<void> suspend() async {
+    if (_userClosed || target == null || _suspended) return;
+    _suspended = true;
+    _retryTimer?.cancel();
+    _generation++;
+    await _sub?.cancel();
+    _sub = null;
+    final ws = _ws;
+    _ws = null;
+    if (ws != null) {
+      try {
+        await ws.close();
+      } catch (_) {}
+    }
+    _set(ConnStatus.reconnecting);
+  }
+
+  bool _suspended = false;
+
   Future<void> disconnect() async {
+    _suspended = false;
     _userClosed = true;
     _retryTimer?.cancel();
     _generation++;
@@ -112,6 +137,13 @@ class DeckConnection extends ChangeNotifier {
   /// Call when the app comes back to the foreground: sockets are often dead after iOS suspends us.
   void onResume() {
     if (_userClosed || target == null) return;
+    if (_suspended) {
+      _suspended = false;
+      _retryTimer?.cancel();
+      _attempt = 0;
+      _open();
+      return;
+    }
     if (status == ConnStatus.reconnecting || status == ConnStatus.failed) {
       _retryTimer?.cancel();
       _attempt = 0;
@@ -357,7 +389,7 @@ class DeckConnection extends ChangeNotifier {
   }
 
   void _scheduleRetry() {
-    if (_userClosed) return;
+    if (_userClosed || _suspended) return;
     _retryTimer?.cancel();
     final delay = Duration(milliseconds: min(10000, 500 * pow(2, _attempt).toInt()));
     _attempt++;

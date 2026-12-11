@@ -110,11 +110,14 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     _idleTimer?.cancel();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     WakelockPlus.disable();
+    services.discovery.start(); // back on the PC list
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Background or screen off: drop the connection until the app is used again.
+    if (state == AppLifecycleState.paused) conn.suspend();
     if (state == AppLifecycleState.resumed) {
       conn.onResume();
       // Coming back (e.g. after the phone screen turned off): start fresh, not dark.
@@ -125,6 +128,13 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   void _onConn() {
     if (conn.status == ConnStatus.needsPairing && !_pairDialogOpen) {
       _askPairCode();
+    }
+    // Searching the network costs battery: only while the PC can't be reached (it may have a
+    // new address), not while connected.
+    if (conn.status == ConnStatus.connected) {
+      services.discovery.stop();
+    } else if (conn.status == ConnStatus.reconnecting || conn.status == ConnStatus.failed) {
+      services.discovery.start();
     }
   }
 
@@ -199,7 +209,8 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
       onPointerDown: (_) => _onActivity(),
       child: Stack(
         children: [
-          _deck(context),
+          // Dark (in-app screen off): nothing animates underneath (running stopwatch etc.).
+          TickerMode(enabled: !_dark, child: _deck(context)),
           // Dark mode: an opaque layer swallows the first tap so it wakes the screen
           // without pressing whatever key is underneath.
           if (_dark)

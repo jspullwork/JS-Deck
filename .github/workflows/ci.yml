@@ -36,8 +36,31 @@ jobs:
           node scripts/test-client.mjs "$CODE" 47890
       - name: Picture cache test
         run: node scripts/test-images.mjs
+      - name: Config safety test
+        run: node scripts/test-config.mjs
+      - name: Short soak (memory, reconnects)
+        run: node --expose-gc scripts/soak.mjs 20
       - if: always()
         run: cat server.log || true
+
+  editor:
+    name: Editor UI test (Windows, real Electron)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Drag to swap, copy / paste / undo, default icons
+        run: npm run test:editor
 
   mobile:
     name: Mobile analyze + unit tests

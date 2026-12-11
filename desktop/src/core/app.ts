@@ -23,13 +23,30 @@ export class DeckApp {
     this.server = new DeckServer(this.config, this.pairing, new ActionRunner(this.input, opts.opener), { dryRun: opts.dryRun });
   }
 
+  private netTimer?: NodeJS.Timeout;
+
   async start(): Promise<void> {
     const port = await this.server.start();
+    this.advertise();
+    // Network changed (other Wi-Fi, VPN, new DHCP address, resume from sleep): advertise again,
+    // otherwise phones keep finding the old address.
+    let addrs = lanAddresses().join(',');
+    this.netTimer = setInterval(() => {
+      const now = lanAddresses().join(',');
+      if (now === addrs) return;
+      addrs = now;
+      this.advertise();
+    }, 30_000);
+    this.netTimer.unref();
+  }
+
+  private advertise(): void {
     const cfg = this.config.get();
-    this.discovery.start({ name: cfg.serverName, port, serverId: cfg.serverId });
+    this.discovery.start({ name: cfg.serverName, port: this.server.port, serverId: cfg.serverId });
   }
 
   async stop(): Promise<void> {
+    if (this.netTimer) clearInterval(this.netTimer);
     this.discovery.stop();
     this.pairing.dispose();
     await this.server.stop();

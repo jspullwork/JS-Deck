@@ -9,6 +9,11 @@ import { DeckApp } from './core/app';
 import { spawnOpener } from './core/actions';
 import { lanAddresses } from './core/net';
 
+// Last line of defence: a stray error in a library callback must not take the deck down
+// (in the Electron app it would also pop up an error box). Log it and keep running.
+process.on('uncaughtException', (e) => console.error('[jsdeck] uncaught:', e));
+process.on('unhandledRejection', (e) => console.error('[jsdeck] unhandled rejection:', e));
+
 async function main() {
   const dryRun = process.env.JSDECK_DRY_RUN === '1';
   const dataDir = process.env.JSDECK_DATA_DIR ?? path.resolve('.jsdeck-data');

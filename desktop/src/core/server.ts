@@ -397,6 +397,9 @@ export class DeckServer extends EventEmitter {
     const profileJson = JSON.stringify(profile);
     const profileChanged = profileJson !== this.lastProfileJson;
     this.lastProfileJson = profileJson;
+    // Picture ids are content hashes: forgetting them only costs a re-hash, and pictures
+    // removed from the profile no longer stay in memory.
+    if (profileChanged) this.imageIds.clear();
     for (const s of this.sessions) {
       if (!s.authed) continue;
       if (!devices.some((d) => d.deviceId === s.deviceId)) {
@@ -440,6 +443,8 @@ export class DeckServer extends EventEmitter {
     });
     ws.on('close', () => {
       clearTimeout(helloTimer);
+      if (s.prefetchTimer) clearTimeout(s.prefetchTimer);
+      s.prefetchTimer = undefined;
       const wasAuthed = s.authed;
       this.sessions.delete(s);
       if (wasAuthed) this.emit('sessions', this.sessionList());
@@ -537,13 +542,23 @@ export class DeckServer extends EventEmitter {
       }
     }
     s.pageStack = [this.config.get().profile.homePageId];
-    this.config.update((cfg) => {
-      const d = cfg.devices.find((x) => x.deviceId === s.deviceId);
-      if (d) {
-        d.lastSeen = new Date().toISOString();
-        d.name = s.deviceName;
+    // Remember when the phone was last seen, but don't rewrite the whole config (pictures
+    // included) on every reconnect: only when the name changed or the date is old.
+    const known = this.config.get().devices.find((x) => x.deviceId === s.deviceId);
+    const stale = !known?.lastSeen || Date.now() - Date.parse(known.lastSeen) > 10 * 60_000;
+    if (known && (stale || known.name !== s.deviceName)) {
+      try {
+        this.config.update((cfg) => {
+          const d = cfg.devices.find((x) => x.deviceId === s.deviceId);
+          if (d) {
+            d.lastSeen = new Date().toISOString();
+            d.name = s.deviceName;
+          }
+        });
+      } catch (e: any) {
+        console.warn('[config] could not save last seen:', e?.message ?? e); // the phone still gets its keys
       }
-    });
+    }
     s.send(this.settingsMessage());
     this.sendLayout(s);
     this.emit('sessions', this.sessionList());
@@ -586,6 +601,9 @@ export class DeckServer extends EventEmitter {
       // Flip only when the action worked, so the key keeps matching the PC's real state.
       if (ok && isToggle) this.flipToggle(pageId, index);
       this.emit('press', { deviceId: s.deviceId, pageId, index, long, ok, error });
+    }).catch((e: any) => {
+      // Keep the queue usable: one failure must not swallow this phone's later presses.
+      console.warn('[press] failed after the action ran:', e?.message ?? e);
     });
   }
 

@@ -38,7 +38,13 @@ npm start            # 빌드 후 Electron 실행 (트레이에 상주)
 JSDECK_DRY_RUN=1 npm start         # 실제 키 입력 대신 로그만 출력
 JSDECK_DRY_RUN=1 JSDECK_DATA_DIR=.jsdeck-test npm run headless   # UI 없이 서버만
 node scripts/test-client.mjs <페어링코드> [port]                  # 프로토콜 E2E 테스트
+node scripts/test-images.mjs                                      # 그림 캐시 테스트
+node scripts/test-config.mjs                                      # 설정 파일 손상·쓰기 실패 대비 테스트
+npm run test:editor                # 편집기 UI 테스트 (드래그 교체, 복사·되돌리기, 기본 아이콘)
+node --expose-gc scripts/soak.mjs 600   # 장시간 부하·재연결 테스트 (메모리·통신량 측정)
 ```
+
+`npm run test:editor`는 실제 Electron 창에서 DevTools 프로토콜로 진짜 마우스·키보드 입력을 보내 편집기를 조작합니다(가짜 메인 프로세스 사용, PC 동작은 실행하지 않음). 위 테스트와 `flutter test`는 master에 푸시할 때마다 GitHub Actions(`ci.yml`)에서 돌아갑니다.
 
 ## 모바일 앱 실행
 

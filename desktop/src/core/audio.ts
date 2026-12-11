@@ -128,13 +128,16 @@ export class AudioSampler {
   private state: AudioState = { speaker: null, mic: null };
   private lastUsed = 0;
   private stopTimer?: NodeJS.Timeout;
+  /** No restart before this time (the helper keeps dying, e.g. PowerShell blocked by policy). */
+  private retryAt = 0;
+  private retryDelay = 0;
   /** Called whenever the state changes (so the PC can push the keys right away). */
   onChange?: () => void;
 
   /** Current state; starts the helper on first use (Windows only). */
   get(): AudioState {
     this.lastUsed = Date.now();
-    if (!this.proc && process.platform === 'win32') this.start();
+    if (!this.proc && process.platform === 'win32' && Date.now() >= this.retryAt) this.start();
     return this.state;
   }
 
@@ -144,6 +147,8 @@ export class AudioSampler {
   }
 
   private start(): void {
+    if (this.stopTimer) clearInterval(this.stopTimer);
+    const startedAt = Date.now();
     const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', HELPER], {
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
@@ -164,7 +169,17 @@ export class AudioSampler {
       }
     });
     const gone = () => {
-      if (this.proc === proc) this.proc = undefined;
+      if (this.proc !== proc) return;
+      this.proc = undefined;
+      // Died on its own within seconds: wait before trying again (30 s, doubling up to 10 min),
+      // instead of starting PowerShell every second while the key is on screen.
+      if (Date.now() - startedAt < 10_000) {
+        this.retryDelay = Math.min(600_000, this.retryDelay ? this.retryDelay * 2 : 30_000);
+        this.retryAt = Date.now() + this.retryDelay;
+        console.warn(`[audio] helper exited right away; retrying in ${this.retryDelay / 1000}s`);
+      } else {
+        this.retryDelay = 0;
+      }
     };
     proc.on('exit', gone);
     proc.on('error', gone);

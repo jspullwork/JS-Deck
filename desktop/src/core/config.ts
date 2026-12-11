@@ -177,6 +177,38 @@ export function validateProfile(p: Profile): void {
 }
 
 /** JSON-file backed config. Emits 'change' after every save. */
+/**
+ * Drops the keys (and broken pages) that fail validation instead of throwing the whole config
+ * away, so one bad key can't cost the user every button and paired phone. Returns true when
+ * something had to be removed. Throws only when the profile can't be saved at all.
+ */
+export function repairProfile(cfg: AppConfig): boolean {
+  let removed = false;
+  let defaulted = false;
+  for (let guard = 0; guard < 1000; guard++) {
+    try {
+      validateProfile(cfg.profile);
+      return removed;
+    } catch (e: any) {
+      const m = /key ([^/\s]+)\/(\d+)/.exec(String(e?.message ?? ''));
+      const page = m && cfg.profile?.pages?.[m[1]];
+      if (!m || !page || !page.keys?.[m[2]]) {
+        // Not one key's fault: start from the default buttons but keep phones and settings.
+        if (defaulted) throw e;
+        defaulted = true;
+        console.warn('[config] profile unusable, using the default buttons:', e?.message ?? e);
+        cfg.profile = defaultProfile();
+        removed = true;
+        continue;
+      }
+      console.warn(`[config] removed invalid key ${m[1]}/${m[2]}:`, e?.message ?? e);
+      delete page.keys[m[2]];
+      removed = true;
+    }
+  }
+  throw new Error('profile could not be repaired');
+}
+
 export class ConfigStore extends EventEmitter {
   private data: AppConfig;
   private readonly file: string;
@@ -192,7 +224,15 @@ export class ConfigStore extends EventEmitter {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<AppConfig>;
       const merged = { ...defaultConfig(), ...raw } as AppConfig;
-      validateProfile(merged.profile);
+      if (repairProfile(merged)) {
+        // Some keys did not pass the checks: keep a copy of the original, use the rest.
+        try {
+          fs.copyFileSync(this.file, this.file + '.broken');
+        } catch {
+          /* ignore */
+        }
+        this.write(merged);
+      }
       return merged;
     } catch (e: any) {
       if (e?.code !== 'ENOENT') {
@@ -212,7 +252,19 @@ export class ConfigStore extends EventEmitter {
   private write(cfg: AppConfig): void {
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2));
-    fs.renameSync(tmp, this.file);
+    // Antivirus / search indexer / backup tools sometimes hold the file for a moment.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(tmp, this.file);
+        return;
+      } catch (e: any) {
+        if (attempt >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(e?.code)) throw e;
+        const until = Date.now() + 50 * (attempt + 1);
+        while (Date.now() < until) {
+          /* short wait, then try again */
+        }
+      }
+    }
   }
 
   get(): AppConfig {
@@ -223,8 +275,9 @@ export class ConfigStore extends EventEmitter {
     const next: AppConfig = structuredClone(this.data);
     mutator(next);
     validateProfile(next.profile);
-    this.data = next;
+    // Write first: if that fails nothing changes (memory, phones and disk stay the same).
     this.write(next);
+    this.data = next;
     this.emit('change', next);
   }
 }

@@ -9,6 +9,7 @@
     "start": "npm run build && electron .",
     "headless": "npm run build && node dist/headless.js",
     "test:client": "node scripts/test-client.mjs",
+    "test:editor": "electron scripts/editor-test/run.cjs",
     "typecheck": "tsc -p . --noEmit",
     "dist": "npm run build && electron-builder --publish never"
   },

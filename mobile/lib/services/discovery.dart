@@ -50,6 +50,7 @@ class DiscoveryService extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    if (!_running && _discovery == null) return;
     final d = _discovery;
     _discovery = null;
     _running = false;

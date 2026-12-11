@@ -35,11 +35,13 @@ await new Promise((r) => ws.on('open', r));
 let bytes = 0;
 let messages = 0;
 let layout = null;
+let token = null;
 ws.on('message', (d) => {
   bytes += d.length;
   messages++;
   const m = JSON.parse(d.toString());
   if (m.type === 'layout') layout = m;
+  if (m.type === 'paired') token = m.token;
 });
 const send = (m) => ws.send(JSON.stringify(m));
 send({ type: 'hello', v: 1, deviceId: 'soak', deviceName: 'soak', platform: 'test', caps: ['images'] });
@@ -79,9 +81,35 @@ messages = 0;
 await new Promise((r) => setTimeout(r, 20_000));
 console.log(`idle on live page: ${messages} msgs in 20 s, ${(bytes / 1024 / 20).toFixed(2)} KB/s`);
 
+// churn phase: the phone drops off and reconnects (Wi-Fi loss, app to background, sleep)
+// many times; nothing per connection may stay behind on the PC.
+const churnStart = mem();
+const CHURN = Number(process.env.SOAK_CHURN ?? 300);
+for (let n = 0; n < CHURN; n++) {
+  const c = new WebSocket('ws://127.0.0.1:47896');
+  await new Promise((r, j) => { c.on('open', r); c.on('error', j); });
+  const got = new Promise((r) => c.on('message', (d) => { if (JSON.parse(d.toString()).type === 'layout') r(); }));
+  c.send(JSON.stringify({ type: 'hello', v: 1, deviceId: 'soak', deviceName: 'soak', platform: 'test', caps: ['images'], token }));
+  await got;
+  c.send(JSON.stringify({ type: 'navigate', dir: 'next' }));
+  // half close politely, half vanish without a close frame (like a phone losing Wi-Fi)
+  if (n % 2) c.close(); else c.terminate();
+  await new Promise((r) => setTimeout(r, 20));
+}
+await new Promise((r) => setTimeout(r, 1500));
+const churnEnd = mem();
+console.log(`churn: ${CHURN} reconnects, sessions left ${app.server.sessionList().length}, heap ${(churnEnd.heap - churnStart.heap) / 1024 > 0 ? '+' : ''}${((churnEnd.heap - churnStart.heap) / 1024).toFixed(0)} KB`);
+
 const end = mem();
 console.log(`end: rss ${mb(end.rss)} MB, heap ${mb(end.heap)} MB (heap change ${(end.heap - start.heap) / 1024 > 0 ? '+' : ''}${((end.heap - start.heap) / 1024).toFixed(0)} KB)`);
 ws.close();
+const leftover = app.server.sessionList().length;
 await app.stop();
 fs.rmSync(dataDir, { recursive: true, force: true });
-process.exit(0);
+// Fail on what would grow over days: connections that stay behind, or the heap climbing.
+const heapGrowthKB = (end.heap - start.heap) / 1024;
+const problems = [];
+if (leftover > 0) problems.push(`${leftover} connection(s) left behind`);
+if (heapGrowthKB > 8 * 1024) problems.push(`heap grew ${heapGrowthKB.toFixed(0)} KB`);
+console.log(problems.length ? `SOAK FAILED: ${problems.join(', ')}` : 'SOAK PASSED');
+process.exit(problems.length ? 1 : 0);

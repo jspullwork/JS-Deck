@@ -16,7 +16,8 @@
 │ DeckServer     WebSocket 서버, 세션별 페이지 스택, 인증           │
 │ PairingManager 6자리 코드(5분), 토큰 발급(sha256만 저장)          │
 │ ActionRunner   hotkey / text / open / media / page / back / multi │
-│ InputDriver    nut-js(libnut)로 OS 키 입력·클립보드               │
+│ InputDriver    SendInput(koffi)로 단축키, nut-js로 입력·클립보드   │
+│ LiveManager    시계·타이머·스톱워치·사용량·스피커/마이크 (1초 갱신)│
 │ ConfigStore    userData/config.json (프로필, 기기 목록)           │
 │ Discovery      bonjour-service로 mDNS 광고                         │
 │ Renderer UI    버튼 편집기(드래그, 녹화, 이미지), QR/코드, 기기 관리│
@@ -36,21 +37,35 @@
 ```
 desktop/                 PC 컴패니언 (Electron + TypeScript)
   src/core/protocol.ts   공용 타입 = 프로토콜 정의
-  src/core/server.ts     DeckServer
+  src/core/server.ts     DeckServer (세션, 그림 캐시, 토글 상태, 실시간 키 전송)
   src/core/actions.ts    ActionRunner
   src/core/input.ts      nut-js 키 매핑 (mod = Cmd/Ctrl)
-  src/core/config.ts     ConfigStore, 기본 프로필
+  src/core/win-sendinput.ts  Windows SendInput (단축키를 한 번에 보내 UIPI 문제 회피)
+  src/core/win-windows.ts    이미 열린 창 찾기 / 앞으로 가져오기
+  src/core/command.ts    "경로 + 옵션" 실행
+  src/core/live.ts       실시간 키 (시계, 타이머, 스톱워치, CPU·메모리·GPU)
+  src/core/win-pdh.ts    Windows 성능 카운터(PDH)를 앱 안에서 직접 읽기 (GPU 사용량, 별도 프로세스 없음)
+  src/core/audio.ts      스피커·마이크 상태 (상주 PowerShell 보조 프로세스, 앱과 함께 종료, 계속 죽으면 재시작 간격을 늘림)
+  src/core/config.ts     ConfigStore, 기본 프로필, 프로필 검사
   src/core/pairing.ts    페어링 코드 / 토큰
   src/core/discovery.ts  mDNS
+  src/fileinfo.ts        파일·바로가기 아이콘 추출 (256px)
   src/main.ts            Electron 메인(트레이, IPC)
   src/headless.ts        UI 없이 서버만 실행 (개발/테스트)
-  renderer/              편집기 UI (순수 HTML/JS)
+  renderer/app.js        편집기 UI (순수 HTML/JS): 드래그 교체, 다중 선택, 복사·붙여넣기, 되돌리기, 기본 아이콘
+  renderer/colorpicker.js  불투명도 있는 색 선택 창
   scripts/test-client.mjs  프로토콜 E2E 테스트
+  scripts/test-images.mjs  그림 캐시 테스트
+  scripts/editor-test/   편집기 UI 테스트 (실제 Electron, 실제 마우스·키 입력)
+  scripts/soak.mjs       장시간 부하·재연결 테스트 (연결이 남거나 메모리가 늘면 실패)
+  scripts/test-config.mjs  설정 파일 손상·쓰기 실패 대비 테스트
 mobile/                  Flutter 앱
   lib/protocol/          메시지 모델
-  lib/services/          DeckConnection, DiscoveryService, Storage
+  lib/services/          DeckConnection, DiscoveryService, Storage, ImageStore, Haptics
   lib/screens/           Home / Deck / Scan
   lib/widgets/deck_key.dart
+  android/.../MainActivity.kt  진동 모터 직접 제어 (시스템 "터치 시 진동" 설정과 무관)
+  test/                  프로토콜, 색 파싱, 화면 크기 12종 × 격자 5종 × 글자 크기 2종 레이아웃 테스트
   tool/patch_platforms.mjs  권한(Info.plist / AndroidManifest) 자동 추가
 docs/
 ```
@@ -74,10 +89,10 @@ docs/
 | **MVP (완료)** | Wi-Fi 연결(mDNS/QR/IP), 페어링, 그리드 편집기, 단축키·텍스트·열기·미디어·폴더·뒤로·멀티 액션, 자동 재연결 |
 | **1.5 (완료)** | 시작 시 자동 실행(트레이로 조용히 시작), 멀티 액션 단계 편집기 + 대기 단계, 파일·바로가기·URL 끌어다 놓기로 키 등록(아이콘·이름 자동 추출), 릴리스 자동화 |
 | **2 (완료)** | 토글 키(상태는 서버가 공유), 실행 성공 표시, 페이지 넘기기(페이지/폴더 구분), 프로필 가져오기/내보내기, 길게 누르기, 제목 위치·크기, 기본 아이콘 모음 |
-| **2.5 (완료)** | 실시간 키: 시계, 타이머, 스톱워치, 시스템 사용량(CPU·메모리·GPU를 한 키에 세 줄로, GPU는 Windows 성능 카운터). 가로 화면 페이지 막대를 오른쪽에 두고 좌우 여백을 고정 |
-| 보류 | 여러 프로필과 활성 앱에 따른 자동 전환 (필요성 낮음으로 판단) |
+| **2.5 (완료)** | 실시간 키: 시계, 타이머, 스톱워치(1/100초), 시스템 사용량(CPU·메모리·GPU), 실제 상태를 보여주는 스피커·마이크 음소거 키. 이미 열린 앱은 창을 앞으로, 폰 배경 이미지, 누르고 있는 동안 반복, 가로 전용 화면, 그림 캐시로 페이지 전환 가속 |
+| **2.6 (완료)** | 편집기: 불투명도 있는 색 선택 창(스포이트, 색 값 복사·붙여넣기), Shift 다중 선택으로 모양 일괄 수정, 키 복사·붙여넣기, 되돌리기·다시 실행, 동작에 맞는 기본 아이콘, 드래그 교체 안정화. 폰: 화면 크기 대응(폰·태블릿·폴더블), 배경이 안전 영역 밖까지 채움, Android 진동 직접 제어 |
+| **2.7 (완료)** | 안정성: GPU 사용량을 PDH로 직접 읽기(PowerShell 보조 프로세스 제거, CPU 약 10% → 0.2%), 보조 프로세스 재시작 폭주 방지, mDNS·라이브러리 오류로 앱이 죽지 않게, 설정 쓰기 실패 시 아무것도 바뀌지 않게, 잘못된 키 하나가 설정 전체를 지우지 않게, 재연결마다 설정 파일을 다시 쓰지 않게, 네트워크가 바뀌면 mDNS 다시 광고. 폰: 백그라운드·화면 꺼짐이면 연결을 끊고 돌아오면 다시 연결, 연결 중에는 mDNS 검색 중지, PC가 바뀌면 그림 캐시 비움 |
+| 보류 | 여러 프로필과 활성 앱에 따른 자동 전환, 웹(PWA) 버전 |
+| 취소 | PC·폰 화면 동기화(편집 중 페이지가 바뀌는 문제, 2026-12-11 결정) |
 | 제외 | macOS PC 앱, OBS·Discord 등 외부 프로그램 연동, USB 연결 모드 (2026-12-10 결정) |
-| 3 | 동적 키(시계, CPU, 마이크 음소거 상태 등 PC에서 키 이미지를 갱신), OBS·Discord·Spotify 연동, 길게 누르기 액션 |
-| 4 | 플러그인 SDK(외부 프로세스가 WebSocket으로 액션 등록), `wss://` + 인증서 핀닝, 인앱 결제/구독 |
-| 5 | USB 연결(adb reverse / usbmuxd), 태블릿 대형 그리드, 백업/동기화 |
-| 배포 | Electron: electron-builder로 Windows 설치 파일(현재 서명 없음). 모바일: 스토어 심사(로컬 네트워크·카메라 권한 사용 목적 명시) |
+| 배포 | 개인·동료 공유용(스토어 출시 없음). Windows 설치 파일(서명 없음), 서명된 Android APK, 서명 없는 iOS IPA(Sideloadly, 7일마다 재설치). `v*` 태그를 푸시하면 Release 생성 |

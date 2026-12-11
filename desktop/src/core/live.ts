@@ -3,7 +3,7 @@
  * Timer/stopwatch state lives here and is shared by every phone, like toggle state.
  */
 import * as os from 'node:os';
-import { spawn, ChildProcess } from 'node:child_process';
+import { openPdhCounter, type PdhCounter } from './win-pdh';
 import type { KeyConfig, LiveSpec, WireKey } from './protocol';
 import { AudioSampler, FakeAudio } from './audio';
 
@@ -66,57 +66,38 @@ class CpuSampler {
 
 /**
  * GPU usage on Windows: sum of the "3D" engine utilization counters (what Task Manager shows),
- * read by one long-lived PowerShell process. Started on demand, stopped when no GPU key is shown.
- * The English counter path works on localized Windows too.
+ * read inside the app from the Windows performance counters (PDH, see win-pdh.ts). Opened on
+ * demand, closed when no GPU key has been shown for a while. The English counter path works on
+ * localized Windows too.
  */
 class GpuSampler {
-  private proc?: ChildProcess;
+  private counter: PdhCounter | null = null;
   private value: number | null = null;
   private lastUsed = 0;
+  private lastSample = 0;
   private stopTimer?: NodeJS.Timeout;
 
   get(): number | null {
     this.lastUsed = Date.now();
-    if (!this.proc && process.platform === 'win32') this.start();
+    if (process.platform !== 'win32') return null;
+    if (!this.counter) this.start();
+    // Several keys may ask in the same tick: sample at most about once a second.
+    if (this.counter && Date.now() - this.lastSample >= 900) {
+      this.lastSample = Date.now();
+      try {
+        const v = this.counter.sum((name) => name.endsWith('engtype_3D'));
+        this.value = v === null ? null : Math.round(Math.min(100, Math.max(0, v)));
+      } catch {
+        this.value = null;
+      }
+    }
     return this.value;
   }
 
   private start(): void {
-    const script = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      '$parent = [int]$env:JSDECK_PARENT_PID',
-      'while ($true) {',
-      '  if (-not (Get-Process -Id $parent -ErrorAction SilentlyContinue)) { exit }',
-      "  $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage').CounterSamples",
-      "  if ($s) { [Console]::Out.WriteLine([math]::Round(($s | Measure-Object CookedValue -Sum).Sum)) } else { [Console]::Out.WriteLine('NA') }",
-      '  Start-Sleep -Milliseconds 500',
-      '}',
-    ].join('\n');
-    const proc = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      stdio: ['ignore', 'pipe', 'ignore'],
-      windowsHide: true,
-      // The sampler exits by itself when this process is gone (crash / forced quit included).
-      env: { ...process.env, JSDECK_PARENT_PID: String(process.pid) },
-    });
-    this.proc = proc;
-    let buf = '';
-    proc.stdout!.on('data', (d) => {
-      buf += d.toString();
-      let nl: number;
-      while ((nl = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        const n = Number(line);
-        this.value = Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : null;
-      }
-    });
-    proc.on('exit', () => {
-      if (this.proc === proc) this.proc = undefined;
-    });
-    proc.on('error', () => {
-      if (this.proc === proc) this.proc = undefined;
-    });
-    // Stop the sampler when nobody has looked at a GPU key for a while.
+    this.counter = openPdhCounter(String.raw`\GPU Engine(*)\Utilization Percentage`);
+    if (!this.counter) return;
+    if (this.stopTimer) clearInterval(this.stopTimer);
     this.stopTimer = setInterval(() => {
       if (Date.now() - this.lastUsed > 15_000) this.stop();
     }, 5_000);
@@ -126,9 +107,10 @@ class GpuSampler {
   stop(): void {
     if (this.stopTimer) clearInterval(this.stopTimer);
     this.stopTimer = undefined;
-    this.proc?.kill();
-    this.proc = undefined;
+    this.counter?.close();
+    this.counter = null;
     this.value = null;
+    this.lastSample = 0;
   }
 }
 
