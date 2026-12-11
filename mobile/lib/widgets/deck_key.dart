@@ -138,7 +138,8 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       );
     }
 
-    final bg = parseHex(d.color, const Color(0xFF262A33));
+    // "transparent": only the icon/title show, over the deck background.
+    final bg = d.color == 'transparent' ? Colors.transparent : parseHex(d.color, const Color(0xFF262A33));
     final fg = parseHex(d.textColor, Colors.white);
     final hasTitle = (d.title ?? '').isNotEmpty && d.titlePosition != 'hidden';
     final hasIcon = (d.icon ?? '').isNotEmpty;

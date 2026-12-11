@@ -635,7 +635,9 @@ function renderEditor() {
   $('editor-title').textContent = `키 (${row}행 ${col}열)`;
   $('f-title').value = k.title ?? '';
   $('f-icon').value = k.icon ?? '';
-  $('f-color').value = k.color ?? '#262a33';
+  colorTransparent = k.color === 'transparent';
+  $('f-color').value = colorTransparent ? '#262a33' : k.color ?? '#262a33';
+  showColorTransparent();
   $('f-textcolor').value = k.textColor ?? '#ffffff';
   $('f-title-pos').value = k.titlePosition ?? 'bottom';
   $('f-title-size').value = k.titleSize ?? 'medium';
@@ -683,6 +685,27 @@ function renderEditor() {
   $('f-error').textContent = '';
   renderPreview();
 }
+
+// ---------------- transparent key background ----------------
+
+let colorTransparent = false;
+
+function showColorTransparent() {
+  $('f-color-clear').classList.toggle('active', colorTransparent);
+  $('f-color').classList.toggle('is-transparent', colorTransparent);
+}
+
+$('f-color-clear').onclick = () => {
+  colorTransparent = !colorTransparent;
+  showColorTransparent();
+  commitFromForm();
+};
+// Picking a colour means "not transparent" any more.
+$('f-color').addEventListener('input', () => {
+  if (!colorTransparent) return;
+  colorTransparent = false;
+  showColorTransparent();
+});
 
 function renderPreview() {
   const old = $('key-preview');
@@ -801,7 +824,7 @@ function commitFromForm() {
   const k = ensureKey();
   k.title = $('f-title').value;
   k.icon = $('f-icon').value;
-  k.color = $('f-color').value;
+  k.color = colorTransparent ? 'transparent' : $('f-color').value;
   k.textColor = $('f-textcolor').value;
   // Store display options only when they differ from the defaults.
   const pos = $('f-title-pos').value;

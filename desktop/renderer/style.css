@@ -300,3 +300,8 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 
 .subsection-inner { display: flex; flex-direction: column; gap: 8px; }
 .subsection-inner[hidden] { display: none !important; }
+
+/* "투명" toggle under the background colour */
+#editor-form button.chip { height: 26px; padding: 0 10px; font-size: 12px; align-self: flex-start; border-radius: 13px; }
+#editor-form button.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+#editor-form input[type=color].is-transparent { opacity: .35; }
