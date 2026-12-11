@@ -10,7 +10,8 @@ import { lanAddresses } from './core/net';
 import type { Profile, ProfileFile } from './core/protocol';
 import { validateProfile } from './core/config';
 import { parseCommand, runCommand } from './core/command';
-import { describeFile, describeUrl, KEY_IMAGE_SIZE } from './fileinfo';
+import { describeFile, describeUrl, findRunningWindow, KEY_IMAGE_SIZE } from './fileinfo';
+import { focusWindow } from './core/win-windows';
 
 /** Launched by the OS at login: start quietly in the tray. */
 const START_HIDDEN = process.argv.includes('--hidden');
@@ -34,7 +35,15 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
-const electronOpener = async (target: string) => {
+const electronOpener = async (target: string, opts?: { focusExisting?: boolean }) => {
+  // Already running? Bring that window forward instead of starting a second copy.
+  if (opts?.focusExisting !== false) {
+    const running = findRunningWindow(target);
+    if (running) {
+      focusWindow(running);
+      return;
+    }
+  }
   if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[\\/]/i.test(target)) {
     await shell.openExternal(target);
     return;

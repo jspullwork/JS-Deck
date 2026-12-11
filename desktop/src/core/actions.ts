@@ -4,7 +4,7 @@ import type { InputDriver } from './input';
 import { parseCommand, runCommand } from './command';
 
 /** Opens a URL / file / app. Electron supplies an implementation based on `shell`. */
-export type Opener = (target: string) => Promise<void>;
+export type Opener = (target: string, opts?: { focusExisting?: boolean }) => Promise<void>;
 
 /** Fallback opener for headless mode. */
 export const spawnOpener: Opener = async (target) => {
@@ -48,7 +48,7 @@ export class ActionRunner {
         return action.method === 'type' ? this.input.typeText(action.text) : this.input.pasteText(action.text);
       case 'open':
         if (!action.target) throw new Error('open action has no target');
-        return this.opener(action.target);
+        return this.opener(action.target, { focusExisting: action.alwaysNew !== true });
       case 'media':
         return this.input.media(action.command);
       case 'page':

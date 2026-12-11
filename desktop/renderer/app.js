@@ -615,6 +615,7 @@ function renderEditor() {
   $('f-text').value = a.type === 'text' ? a.text : '';
   $('f-text-method').value = a.type === 'text' ? a.method ?? 'paste' : 'paste';
   $('f-target').value = a.type === 'open' ? a.target : '';
+  $('f-open-focus').checked = !(a.type === 'open' && a.alwaysNew);
   $('f-media').value = a.type === 'media' ? a.command : 'playpause';
   multiSteps = a.type === 'multi' ? normalizeSteps(a) : [];
   renderSteps();
@@ -732,8 +733,10 @@ function readAction(type) {
     }
     case 'text':
       return { type, text: $('f-text').value, method: $('f-text-method').value };
-    case 'open':
-      return { type, target: $('f-target').value.trim() };
+    case 'open': {
+      const target = $('f-target').value.trim();
+      return $('f-open-focus').checked ? { type, target } : { type, target, alwaysNew: true };
+    }
     case 'media':
       return { type, command: $('f-media').value };
     case 'page':

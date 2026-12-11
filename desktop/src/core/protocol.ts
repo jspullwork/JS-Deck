@@ -17,8 +17,12 @@ export type KeyAction =
   | { type: 'hotkey'; keys: string[] }
   /** Insert text. "paste" (default) goes through the clipboard and supports any language. */
   | { type: 'text'; text: string; method?: 'paste' | 'type' }
-  /** URL, file, folder or application path. */
-  | { type: 'open'; target: string }
+  /**
+   * URL, file, folder or application path (optionally followed by arguments).
+   * If the program is already running its window is brought to the front instead,
+   * unless `alwaysNew` is set.
+   */
+  | { type: 'open'; target: string; alwaysNew?: boolean }
   | { type: 'media'; command: MediaCommand }
   /** Navigate the pressing device to another page (folder). */
   | { type: 'page'; pageId: string }

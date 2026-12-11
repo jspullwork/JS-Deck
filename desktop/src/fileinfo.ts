@@ -8,6 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { commandFile, parseCommand, ParsedCommand } from './core/command';
+import { findProgramWindow, findWebAppWindow, TopWindow } from './core/win-windows';
 
 export interface FileKeyInfo {
   /** What the key should open (the shortcut itself for .lnk, so its args/working dir are kept). */
@@ -322,4 +323,31 @@ export function describeUrl(url: string): FileKeyInfo {
     /* keep raw */
   }
   return { target: url, title };
+}
+
+/**
+ * The window of an already-running copy of what `target` starts, if it can be told apart:
+ * a program (.exe, or a shortcut to one) by its process path, a Chromium web app by its
+ * window title. Documents, scripts and URLs return null (no reliable way to tell).
+ */
+export function findRunningWindow(target: string): TopWindow | null {
+  if (process.platform !== 'win32' || /^[a-z][a-z0-9+.-]*:\/\//i.test(target.trim())) return null;
+  let file = commandFile(target);
+  let args = parseCommand(target)?.args ?? '';
+  if (/\.lnk$/i.test(file)) {
+    try {
+      const link = shell.readShortcutLink(file);
+      if (!link.target) return null;
+      file = expandEnv(link.target);
+      args = link.args ?? '';
+    } catch {
+      return null;
+    }
+  }
+  if (!/\.exe$/i.test(file)) return null;
+  if (/--app-id=/i.test(args)) {
+    const app = chromiumAppIcon({ file, args });
+    return app ? findWebAppWindow(path.win32.dirname(file), app.title) : null;
+  }
+  return findProgramWindow(file);
 }
