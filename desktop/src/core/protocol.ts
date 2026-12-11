@@ -45,9 +45,9 @@ export interface KeyConfig {
   icon?: string;
   /** Optional image as a data: URL (PNG/JPEG). Overrides icon. */
   image?: string;
-  /** Background color, #RRGGBB */
+  /** Background color: #RRGGBB, or #RRGGBBAA with opacity ("transparent" = opacity 0, older profiles) */
   color?: string;
-  /** Title color, #RRGGBB */
+  /** Title / text color: #RRGGBB or #RRGGBBAA. Also used for live readouts, bars and marks. */
   textColor?: string;
   /** Where the title is drawn. Default: bottom. */
   titlePosition?: TitlePosition;

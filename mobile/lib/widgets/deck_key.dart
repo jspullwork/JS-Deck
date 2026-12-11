@@ -8,10 +8,13 @@ import '../protocol/messages.dart';
 
 Color parseHex(String? hex, Color fallback) {
   if (hex == null) return fallback;
+  if (hex == 'transparent') return const Color(0x00000000);
   final h = hex.replaceFirst('#', '');
-  if (h.length != 6) return fallback;
+  if (h.length != 6 && h.length != 8) return fallback;
   final v = int.tryParse(h, radix: 16);
-  return v == null ? fallback : Color(0xFF000000 | v);
+  if (v == null) return fallback;
+  // #RRGGBB, or #RRGGBBAA with opacity (CSS order) -> Flutter's 0xAARRGGBB.
+  return h.length == 6 ? Color(0xFF000000 | v) : Color(((v & 0xFF) << 24) | (v >> 8));
 }
 
 /// One button on the deck.
@@ -138,8 +141,8 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       );
     }
 
-    // "transparent": only the icon/title show, over the deck background.
-    final bg = d.color == 'transparent' ? Colors.transparent : parseHex(d.color, const Color(0xFF262A33));
+    // Opacity 0 ("transparent" / #RRGGBB00): only the icon/title show, over the deck background.
+    final bg = parseHex(d.color, const Color(0xFF262A33));
     final fg = parseHex(d.textColor, Colors.white);
     final hasTitle = (d.title ?? '').isNotEmpty && d.titlePosition != 'hidden';
     final hasIcon = (d.icon ?? '').isNotEmpty;
@@ -161,7 +164,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
         );
 
     final sw = d.stopwatch;
-    final iconStyle = TextStyle(fontSize: s * 0.40, height: 1.1);
+    final iconStyle = TextStyle(color: fg, fontSize: s * 0.40, height: 1.1);
     final iconWidget = sw != null
         ? Flexible(
             child: FittedBox(

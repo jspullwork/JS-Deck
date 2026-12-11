@@ -114,7 +114,7 @@
           <div class="ed-head-info">
             <div class="ed-title" id="editor-title">키</div>
             <div class="ed-sub" id="editor-sub"></div>
-            <div class="row gap ed-head-actions">
+            <div class="row gap ed-head-actions" data-single>
               <button type="button" id="f-test" title="2초 뒤 PC에서 이 키의 동작을 실행합니다">▶ 테스트</button>
               <button type="button" id="f-clear" class="danger" title="이 키의 설정을 모두 지웁니다">비우기</button>
             </div>
@@ -123,7 +123,7 @@
         <p class="error small" id="f-error"></p>
 
         <!-- Action -->
-        <section class="ed-card">
+        <section class="ed-card" data-single>
           <h3>동작</h3>
           <select id="f-action">
             <optgroup label="PC 제어">
@@ -228,13 +228,13 @@
         <!-- Appearance -->
         <section class="ed-card">
           <h3>표시</h3>
-          <label>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
+          <label data-single>제목<input id="f-title" maxlength="40" placeholder="키 아래에 보일 글자" /></label>
           <div class="style-grid">
             <label>제목 위치
               <select id="f-title-pos">
-                <option value="bottom">아래</option>
-                <option value="middle">가운데</option>
                 <option value="top">위</option>
+                <option value="middle">가운데</option>
+                <option value="bottom">아래</option>
                 <option value="hidden">숨김</option>
               </select>
             </label>
@@ -247,7 +247,7 @@
             </label>
           </div>
 
-          <div id="f-visual-box">
+          <div data-single><div id="f-visual-box">
           <div class="field-label">표시 방식</div>
           <div class="seg" id="f-visual" role="tablist">
             <button type="button" data-mode="icon">아이콘</button>
@@ -270,20 +270,20 @@
             <p class="hint">프로그램을 키에 끌어다 놓으면 아이콘이 자동으로 들어갑니다.</p>
           </div>
 
-          </div>
-          <p class="hint" id="f-visual-live-note" hidden>실시간 표시 동작은 PC가 키 화면을 직접 그립니다. 제목과 색만 정할 수 있습니다.</p>
+          </div></div>
+          <p class="hint" id="f-visual-live-note" data-single hidden>실시간 표시 동작은 PC가 키 화면을 직접 그립니다. 제목과 색만 정할 수 있습니다.</p>
 
           <div class="style-grid">
             <label>배경
-              <input id="f-color" type="color" class="swatch" />
+              <button type="button" id="f-color"></button>
               <button type="button" id="f-color-clear" class="chip" title="키 배경을 투명하게 (아이콘과 제목만 보임)">투명</button>
             </label>
-            <label>글자<input id="f-textcolor" type="color" class="swatch" /></label>
+            <label>글자<button type="button" id="f-textcolor"></button></label>
           </div>
         </section>
 
         <!-- Extra behaviour -->
-        <section class="ed-card">
+        <section class="ed-card" data-single>
           <h3>추가 동작</h3>
           <label class="switch">
             <input type="checkbox" id="f-long-on" />
@@ -325,6 +325,7 @@
       </form>
     </aside>
 
+    <script src="colorpicker.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

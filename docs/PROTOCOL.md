@@ -63,6 +63,7 @@ Phone                                   PC
 | `pong` | `t?` |
 
 `WireKey` = `{ index, title?, icon?, image?(data URL), color?, textColor?, kind, titlePosition?, titleSize?, hasLong?, toggled? }`
+- `color`, `textColor`: `#RRGGBB` 또는 불투명도를 붙인 `#RRGGBBAA`. 예전 값 `transparent`는 불투명도 0으로 읽습니다. 글자색은 제목뿐 아니라 시계·타이머 숫자, 사용량 막대, 표시 기호에도 씁니다.
 - `kind`: 현재 상태의 액션 종류(`hotkey`, `page` 등). 폴더 표시 같은 UI 힌트로만 씁니다.
 - `hasLong`: 길게 누르기 동작이 있는 키. 폰은 이 키에 한해 0.5초를 기다려 짧게/길게를 구분합니다. 나머지 키는 손가락이 닿는 순간 바로 `press`를 보냅니다.
 - `progress`: 실시간 키의 0~1 막대(사용량, 타이머 남은 시간).

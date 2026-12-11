@@ -7,7 +7,9 @@ const $ = (id) => document.getElementById(id);
 let state = null; // last snapshot from main
 let draft = null; // editable copy of the profile
 let pageId = null;
-let selected = null; // selected key index
+let selected = null; // selected key index (the one whose fields the editor shows)
+let multi = new Set(); // with Shift+click: every selected key index (2 or more), incl. `selected`
+const isMulti = () => multi.size > 1;
 let saveTimer = null;
 let savePending = false;
 
@@ -243,6 +245,7 @@ function keyElement(k, index) {
   el.className = 'key' + (k ? '' : ' empty');
   if (!k) return el;
   const lv = livePreview(k);
+  el.style.color = k.textColor || '#ffffff'; // icon text, meters, bars and marks follow it (as on the phone)
   if (lv?.meters) {
     el.style.background = k.color || '#262a33';
     el.append(metersElement(lv.meters));
@@ -283,7 +286,8 @@ function keyElement(k, index) {
     el.append(bar);
     icon.style.fontSize = 'calc(var(--key, 84px) * .26)'; // "12:34" must fit the key
   } else if (lv) {
-    icon.style.fontSize = 'calc(var(--key, 84px) * .26)';
+    // "00:00:00" (stopwatch) is longer than a clock's "12:34".
+    icon.style.fontSize = `calc(var(--key, 84px) * ${k.live?.kind === 'stopwatch' ? '.2' : '.26'})`;
   }
   if (k.repeat && !k.live) {
     const b = document.createElement('span');
@@ -295,8 +299,23 @@ function keyElement(k, index) {
   return el;
 }
 
+/** Shift+click: add the key to the selection, or take it out again. */
+function toggleInSelection(i) {
+  if (!isMulti()) multi = new Set([selected]);
+  if (multi.has(i)) {
+    multi.delete(i);
+    if (selected === i) selected = [...multi][0] ?? null;
+  } else multi.add(i);
+  if (multi.size <= 1) {
+    selected = [...multi][0] ?? selected;
+    multi.clear();
+  }
+}
+
 function renderGrid() {
   const grid = $('grid');
+  for (const i of multi) if (i >= draft.rows * draft.cols) multi.delete(i);
+  if (multi.size === 1) multi.clear();
   // Fit keys to the available area: grid padding 2*18, gaps 12, wrap padding 2*24.
   const wrap = document.querySelector('.deck-wrap');
   const byW = (wrap.clientWidth - 48 - 36 - 12 * (draft.cols - 1)) / draft.cols;
@@ -308,9 +327,13 @@ function renderGrid() {
   const page = draft.pages[pageId];
   for (let i = 0; i < draft.rows * draft.cols; i++) {
     const el = keyElement(page.keys[i], i);
-    if (i === selected) el.classList.add('selected');
-    el.onclick = () => {
-      selected = i;
+    if (i === selected || multi.has(i)) el.classList.add('selected');
+    el.onclick = (e) => {
+      if ((e.shiftKey || e.ctrlKey) && selected !== null) toggleInSelection(i);
+      else {
+        multi.clear();
+        selected = i;
+      }
       renderGrid();
       renderEditor();
     };
@@ -362,7 +385,10 @@ function applyOpenKey(index, info, onPage = pageId) {
   }
   if (!k.icon && !k.image && /^https?:/i.test(info.target)) k.icon = '🌐';
   keys[index] = k;
-  if (onPage === pageId) selected = index;
+  if (onPage === pageId) {
+    selected = index;
+    multi.clear();
+  }
   renderGrid();
   renderEditor();
   scheduleSave();
@@ -398,6 +424,7 @@ function swapKeys(a, b) {
   if (kb) keys[a] = kb;
   if (selected === a) selected = b;
   else if (selected === b) selected = a;
+  multi.clear();
   renderGrid();
   renderEditor();
   scheduleSave();
@@ -407,6 +434,7 @@ function showPage(id) {
   if (!draft.pages[id] || id === pageId) return;
   pageId = id;
   selected = null;
+  multi.clear();
   renderAll();
 }
 
@@ -562,6 +590,7 @@ $('page-add').onclick = async () => {
   if (!name) return;
   pageId = addTopPage(name);
   selected = null;
+  multi.clear();
   renderAll();
   scheduleSave();
 };
@@ -589,6 +618,7 @@ $('page-delete').onclick = () => {
   }
   pageId = draft.homePageId;
   selected = null;
+  multi.clear();
   renderAll();
   scheduleSave();
 };
@@ -628,17 +658,18 @@ function ensureKey() {
 function renderEditor() {
   $('editor-empty').hidden = selected !== null;
   form.hidden = selected === null;
+  ColorPicker.close();
   if (selected === null) return;
   const k = currentKey() ?? DEFAULT_KEY();
   const row = Math.floor(selected / draft.cols) + 1;
   const col = (selected % draft.cols) + 1;
-  $('editor-title').textContent = `키 (${row}행 ${col}열)`;
+  form.classList.toggle('multi', isMulti());
+  $('editor-title').textContent = isMulti() ? `${multi.size}개 키 선택됨` : `키 (${row}행 ${col}열)`;
   $('f-title').value = k.title ?? '';
   $('f-icon').value = k.icon ?? '';
-  colorTransparent = k.color === 'transparent';
-  $('f-color').value = colorTransparent ? '#262a33' : k.color ?? '#262a33';
+  bgColor.set(k.color ?? '#262a33');
   showColorTransparent();
-  $('f-textcolor').value = k.textColor ?? '#ffffff';
+  fgColor.set(k.textColor ?? '#ffffff');
   $('f-title-pos').value = k.titlePosition ?? 'bottom';
   $('f-title-size').value = k.titleSize ?? 'medium';
   // Older single meters (cpu / memory / gpu) are edited as the combined system key.
@@ -686,26 +717,54 @@ function renderEditor() {
   renderPreview();
 }
 
-// ---------------- transparent key background ----------------
+// ---------------- colours (with opacity) ----------------
 
-let colorTransparent = false;
+const bgColor = ColorPicker.field($('f-color'), {
+  fallback: '#262a33',
+  onChange: (v) => {
+    showColorTransparent();
+    changeStyle('color', v);
+  },
+});
+const fgColor = ColorPicker.field($('f-textcolor'), { fallback: '#ffffff', onChange: (v) => changeStyle('textColor', v) });
 
+/** The "투명" chip is on while the background opacity is 0 %. */
 function showColorTransparent() {
-  $('f-color-clear').classList.toggle('active', colorTransparent);
-  $('f-color').classList.toggle('is-transparent', colorTransparent);
+  $('f-color-clear').classList.toggle('active', ColorPicker.parse(bgColor.value).a === 0);
 }
 
+// One click: opacity 0 % (the colour is kept, so turning it off brings it back), again: 100 %.
 $('f-color-clear').onclick = () => {
-  colorTransparent = !colorTransparent;
+  const c = ColorPicker.parse(bgColor.value);
+  bgColor.set(ColorPicker.format({ ...c, a: c.a === 0 ? 1 : 0 }));
   showColorTransparent();
-  commitFromForm();
+  changeStyle('color', bgColor.value);
 };
-// Picking a colour means "not transparent" any more.
-$('f-color').addEventListener('input', () => {
-  if (!colorTransparent) return;
-  colorTransparent = false;
-  showColorTransparent();
-});
+
+// ---------------- several keys at once (Shift+click) ----------------
+
+/** Writes one look-only field into a key; defaults are not stored. */
+function setStyleField(k, field, value) {
+  const dflt = { titlePosition: 'bottom', titleSize: 'medium' }[field];
+  if (value === dflt) delete k[field];
+  else k[field] = value;
+}
+
+/**
+ * A look-only field changed. With one key this is the normal save; with several selected
+ * only this field is copied to all of them (their other settings stay as they are).
+ */
+function changeStyle(field, value) {
+  if (!isMulti()) return commitFromForm();
+  const keys = draft.pages[pageId].keys;
+  for (const i of multi) {
+    if (!keys[i]) keys[i] = DEFAULT_KEY();
+    setStyleField(keys[i], field, value);
+  }
+  renderGrid();
+  renderPreview();
+  scheduleSave();
+}
 
 function renderPreview() {
   const old = $('key-preview');
@@ -714,7 +773,9 @@ function renderPreview() {
   el.id = 'key-preview';
   el.classList.add('preview');
   old.replaceWith(el);
-  $('editor-sub').textContent = summarizeKey(k);
+  $('editor-sub').textContent = isMulti()
+    ? '모양(제목 위치 · 글자 크기 · 색)을 한꺼번에 바꿉니다. 바꾼 항목만 선택한 모든 키에 적용됩니다.'
+    : summarizeKey(k);
 }
 
 // ---------------- display mode: icon | image | live ----------------
@@ -824,15 +885,11 @@ function commitFromForm() {
   const k = ensureKey();
   k.title = $('f-title').value;
   k.icon = $('f-icon').value;
-  k.color = colorTransparent ? 'transparent' : $('f-color').value;
-  k.textColor = $('f-textcolor').value;
+  k.color = bgColor.value;
+  k.textColor = fgColor.value;
   // Store display options only when they differ from the defaults.
-  const pos = $('f-title-pos').value;
-  const size = $('f-title-size').value;
-  if (pos === 'bottom') delete k.titlePosition;
-  else k.titlePosition = pos;
-  if (size === 'medium') delete k.titleSize;
-  else k.titleSize = size;
+  setStyleField(k, 'titlePosition', $('f-title-pos').value);
+  setStyleField(k, 'titleSize', $('f-title-size').value);
   const live = readLive();
   if (live) k.live = live;
   else delete k.live;
@@ -869,6 +926,12 @@ function commitFromForm() {
 
 form.addEventListener('input', (e) => {
   if (e.target.id === 'f-action') return;
+  if (isMulti()) {
+    // Only the look can change while several keys are selected.
+    if (e.target.id === 'f-title-pos') changeStyle('titlePosition', e.target.value);
+    else if (e.target.id === 'f-title-size') changeStyle('titleSize', e.target.value);
+    return;
+  }
   commitFromForm();
 });
 $('f-action').onchange = (e) => {
@@ -1301,7 +1364,7 @@ function renderExtras() {
   if (toggleDraft) {
     $('f-t-title').value = toggleDraft.title ?? '';
     $('f-t-icon').value = toggleDraft.icon ?? '';
-    $('f-t-color').value = toggleDraft.color ?? $('f-color').value;
+    $('f-t-color').value = toggleDraft.color || bgColor.value.slice(0, 7);
     actionEditor($('f-t-type'), $('f-t-fields'), () => toggleDraft.action, (a) => (toggleDraft.action = a));
   }
 }
@@ -1404,6 +1467,7 @@ $('profile-import').onclick = async () => {
     if (!name) return;
     pageId = null;
     selected = null;
+    multi.clear();
     $('save-status').textContent = `가져옴: ${name}`;
     // The import replaced the profile on the PC; take it as-is instead of our stale draft.
     applyState(await api.getState());
