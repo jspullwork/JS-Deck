@@ -627,7 +627,7 @@ function applyOpenKey(index, info, onPage = pageId) {
     k.iconAuto = true;
     k.icon = '';
   }
-  if (!k.icon && !k.image && /^https?:/i.test(info.target)) k.icon = '🌐';
+  if (!k.icon && !k.image) k.icon = defaultIconFor(k.action);
   keys[index] = k;
   if (onPage === pageId) {
     selected = index;
@@ -1142,7 +1142,9 @@ function commitFromForm() {
   if (visualMode === 'icon') delete k.image;
   try {
     const chosen = $('f-action').value;
+    const before = k.action;
     k.action = chosen.startsWith('live:') ? { type: 'none' } : readAction(chosen);
+    applyDefaultIcon(k, before);
     if (repeatDraft !== null) {
       k.repeat = { intervalMs: repeatDraft };
       delete k.longAction;
@@ -1182,13 +1184,91 @@ form.addEventListener('input', (e) => {
 });
 $('f-action').onchange = (e) => {
   showActionFields(e.target.value);
-  // Auto-fill a sensible title/icon for empty keys.
-  if (e.target.value === 'back' && !$('f-title').value) {
-    $('f-title').value = 'Back';
-    $('f-icon').value = '⬅️';
-  }
+  // Auto-fill a sensible title for empty keys (the icon follows the action, see applyDefaultIcon).
+  if (e.target.value === 'back' && !$('f-title').value) $('f-title').value = 'Back';
   commitFromForm();
 };
+
+// ---------------- default icon from the action ----------------
+//
+// A key with neither a picture nor an icon of its own gets an emoji that fits what it does.
+// It follows the action while it is still that automatic one (Ctrl+C 📋 -> Ctrl+V 📥);
+// an icon typed or picked by the user, or a picture, is never replaced.
+
+const HOTKEY_ICONS = {
+  'mod+c': '📋', 'mod+v': '📥', 'mod+x': '✂️', 'mod+z': '↩️', 'mod+y': '↪️', 'mod+shift+z': '↪️',
+  'mod+s': '💾', 'mod+shift+s': '💾', 'mod+f': '🔍', 'mod+h': '🔍', 'mod+p': '🖨️', 'mod+a': '☑️',
+  'mod+n': '📄', 'mod+o': '📂', 'mod+w': '✖️', 'mod+t': '➕', 'mod+shift+t': '↩️', 'mod+r': '🔄', 'f5': '🔄',
+  'mod+b': '🅱️', 'mod+=': '🔎', 'mod+-': '🔍', 'mod+tab': '🔀', 'alt+tab': '🔀', 'alt+f4': '❌',
+  'win+d': '🖥️', 'win+e': '📁', 'win+l': '🔒', 'win+v': '📋', 'win+i': '⚙️', 'win+tab': '🗂️',
+  'win+shift+s': '📸', 'printscreen': '📸', 'win+alt+r': '⏺️', 'win+g': '🎮', 'win+alt+k': '🎙️',
+  'mod+shift+esc': '📊', 'mod+alt+delete': '🛡️', 'delete': '🗑️', 'esc': '⛔', 'enter': '⏎',
+  'f11': '⛶', 'win+up': '⬆️', 'win+down': '⬇️', 'win+left': '⬅️', 'win+right': '➡️',
+  'mod+shift+m': '🎙️', 'mod+shift+o': '📷', 'mod+shift+e': '🖥️', // Teams: mute, camera, share
+};
+
+const OPEN_EXT_ICONS = {
+  exe: '🚀', lnk: '🚀', bat: '⚙️', cmd: '⚙️', ps1: '⚙️', msc: '⚙️', url: '🌐',
+  txt: '📄', md: '📄', log: '📄', json: '📄', ini: '📄', pdf: '📕', doc: '📝', docx: '📝', hwp: '📝', hwpx: '📝',
+  xls: '📊', xlsx: '📊', csv: '📊', ppt: '📽️', pptx: '📽️',
+  png: '🖼️', jpg: '🖼️', jpeg: '🖼️', gif: '🖼️', bmp: '🖼️', webp: '🖼️', svg: '🖼️',
+  mp3: '🎵', wav: '🎵', flac: '🎵', m4a: '🎵', ogg: '🎵', mp4: '🎬', mkv: '🎬', avi: '🎬', mov: '🎬',
+  zip: '🗜️', '7z': '🗜️', rar: '🗜️',
+};
+
+const MEDIA_ICONS = { playpause: '⏯️', next: '⏭️', prev: '⏮️', stop: '⏹️', volup: '🔊', voldown: '🔉', mute: '🔇' };
+
+/** "Ctrl + Shift + S" / "control+shift+s" -> "mod+shift+s" (modifiers in a fixed order). */
+function normalizeCombo(keys) {
+  const alias = { ctrl: 'mod', control: 'mod', cmd: 'mod', command: 'mod', meta: 'win', super: 'win', option: 'alt', escape: 'esc', del: 'delete', return: 'enter' };
+  const order = ['mod', 'win', 'alt', 'shift'];
+  const parts = keys.map((x) => x.trim().toLowerCase()).map((x) => alias[x] ?? x);
+  const mods = order.filter((m) => parts.includes(m));
+  const rest = parts.filter((p) => !order.includes(p));
+  return [...mods, ...rest].join('+');
+}
+
+function openIcon(target) {
+  const t = String(target ?? '').trim();
+  if (/^https?:/i.test(t)) return '🌐';
+  if (/^mailto:/i.test(t)) return '✉️';
+  if (/^ms-settings:/i.test(t)) return '⚙️';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(t) && !/^[a-z]:[\\/]/i.test(t)) return '🔗'; // other app links (steam://, …)
+  const file = t.replace(/^"([^"]+)".*$/, '$1').split(/\s+--?/)[0];
+  if (/[\\/]$/.test(file)) return '📁';
+  const ext = /\.([a-z0-9]+)$/i.exec(file)?.[1]?.toLowerCase();
+  if (!ext) return t ? '📁' : '';
+  return OPEN_EXT_ICONS[ext] ?? '📂';
+}
+
+/** The emoji that fits an action, or '' when there is none (nothing to do, live keys). */
+function defaultIconFor(a) {
+  switch (a?.type) {
+    case 'hotkey': return a.keys?.length ? HOTKEY_ICONS[normalizeCombo(a.keys)] ?? '⌨️' : '⌨️';
+    case 'text': return '💬';
+    case 'open': return openIcon(a.target) || '🚀';
+    case 'media': return MEDIA_ICONS[a.command] ?? '🎵';
+    case 'multi': return '🧩';
+    case 'page': return '📁';
+    case 'back': return '⬅️';
+    case 'pageNext': return '➡️';
+    case 'pagePrev': return '⬅️';
+  }
+  return '';
+}
+
+/**
+ * After the action of `k` changed from `before`: give it the matching icon when it has no
+ * picture and its icon is empty or still the automatic one of the old action.
+ */
+function applyDefaultIcon(k, before) {
+  if (k.image || k.live || sameDeep(before, k.action)) return;
+  const auto = !k.icon || k.icon === defaultIconFor(before);
+  if (!auto) return;
+  k.icon = defaultIconFor(k.action);
+  if (!k.icon) delete k.icon;
+  $('f-icon').value = k.icon ?? '';
+}
 
 $('f-image').onclick = async () => {
   try {
