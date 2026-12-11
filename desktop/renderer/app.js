@@ -160,7 +160,6 @@ function copyKey() {
   const k = draft.pages[pageId].keys[selected];
   keyClipboard = { key: k ? copyDeep(k) : null };
   $('save-status').textContent = k ? `"${k.title || '키'}" 복사됨 · 붙여넣을 칸을 고르고 Ctrl+V` : '빈 칸 복사됨';
-  renderClipButtons();
 }
 
 /** Pastes into the selected key (or every key picked with Shift), replacing what is there. */
@@ -177,14 +176,6 @@ function pasteKey() {
   scheduleSave();
   $('save-status').textContent = `${targets.length > 1 ? `${targets.length}개 키에 ` : ''}붙여넣음 · Ctrl+Z로 되돌리기`;
 }
-
-function renderClipButtons() {
-  $('f-copy').disabled = selected === null || isMulti();
-  $('f-paste').disabled = !keyClipboard || selected === null;
-}
-
-$('f-copy').onclick = copyKey;
-$('f-paste').onclick = pasteKey;
 
 /** Typing somewhere (or text selected on the page): Ctrl+C / V / Z belong to that text. */
 function textHasKeys() {
@@ -912,7 +903,6 @@ function renderEditor() {
   $('editor-empty').hidden = selected !== null;
   form.hidden = selected === null;
   ColorPicker.close();
-  renderClipButtons();
   if (selected === null) return;
   const k = currentKey() ?? DEFAULT_KEY();
   const row = Math.floor(selected / draft.cols) + 1;
