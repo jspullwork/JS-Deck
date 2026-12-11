@@ -41,7 +41,7 @@ Phone                                   PC
 
 | type | 필드 | 설명 |
 |---|---|---|
-| `hello` | `v`, `deviceId`, `deviceName`, `platform`, `token?` | 첫 메시지 |
+| `hello` | `v`, `deviceId`, `deviceName`, `platform`, `token?`, `caps?`, `have?` | 첫 메시지. `caps: ['images']`면 그림을 id로 받습니다. `have`는 폰이 이전 연결에서 받아 둔 그림 id 목록으로, PC는 이 그림들을 다시 보내지 않습니다(id는 그림 내용의 해시라 그림이 바뀌면 id도 바뀝니다). |
 | `pair` | `code` | 6자리 숫자 |
 | `press` | `pageId`, `index`, `long?` | index는 행 우선(row-major) 0부터. `long: true`면 길게 누르기 동작 실행 |
 | `navigate` | `dir`: `next` \| `prev` | 최상위 페이지 넘기기 (폰의 ‹ › 막대) |

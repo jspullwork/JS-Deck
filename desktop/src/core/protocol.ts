@@ -206,6 +206,11 @@ export type ClientMessage =
       token?: string;
       /** Optional features the phone understands. 'images': key pictures by id (see 'images'). */
       caps?: string[];
+      /**
+       * Picture ids the phone still holds from an earlier connection to this PC (ids are
+       * content hashes, so a changed picture has a new id). The PC doesn't send these again.
+       */
+      have?: string[];
     }
   | { type: 'pair'; code: string }
   | { type: 'press'; pageId: string; index: number; long?: boolean }

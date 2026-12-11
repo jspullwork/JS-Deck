@@ -23,6 +23,9 @@ class ImageStore {
 
   MemoryImage? get(String id) => _images[id];
 
+  /// Ids of the pictures held, to tell the PC on reconnect (it then sends only new ones).
+  List<String> get ids => _images.keys.take(2000).toList();
+
   /// Forget every picture (another PC: its pictures would only take memory).
   void clear() => _images.clear();
 

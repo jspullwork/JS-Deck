@@ -237,6 +237,9 @@ class DeckConnection extends ChangeNotifier {
       'token': ?token,
       // Pictures by id: sent once, not with every page (makes page switches fast).
       'caps': ['images'],
+      // Pictures kept from the last connection to this PC: no need to send them again
+      // (reconnecting after the screen was off is then almost instant).
+      if (images.ids.isNotEmpty) 'have': images.ids,
     });
   }
 

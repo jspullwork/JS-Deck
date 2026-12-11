@@ -66,6 +66,37 @@ assert(after.every((x) => x.m.type !== 'images'), 'switching pages sends no pict
 const layoutB = after.find((x) => x.m.type === 'layout');
 assert(layoutB.m.pageId === 'b' && layoutB.bytes < 2000, `page B layout is small too (${layoutB.bytes} bytes)`);
 assert(layoutB.m.keys[1].imageId === layoutA.m.keys[0].imageId, 'the same picture on two pages shares one id');
+const token = c.log.find((x) => x.m.type === 'paired')?.m.token;
+c.ws.close();
+await c.wait(100);
+
+// reconnect (screen was off) telling the PC which pictures the phone still has: none resent
+c = await client(['images']);
+c.send({ type: 'hello', v: 1, deviceId: 'img-test', deviceName: 't', platform: 'test', caps: c.caps, token, have: [...allIds] });
+await c.wait(600);
+const resent = c.log.filter((x) => x.m.type === 'images');
+assert(c.log.some((x) => x.m.type === 'layout'), 'reconnect with "have": layout arrives');
+assert(resent.length === 0, `reconnect with "have": no picture sent again (${resent.length} images messages)`);
+const reconnectBytes = c.log.reduce((n, x) => n + x.bytes, 0);
+assert(reconnectBytes < 3000, `reconnect costs ${reconnectBytes} bytes instead of ~250 KB`);
+c.ws.close();
+await c.wait(100);
+
+// the phone lost one picture: only that one comes back
+const keep = [...allIds].slice(1);
+c = await client(['images']);
+c.send({ type: 'hello', v: 1, deviceId: 'img-test', deviceName: 't', platform: 'test', caps: c.caps, token, have: keep });
+await c.wait(600);
+const again = new Set(c.log.filter((x) => x.m.type === 'images').flatMap((x) => Object.keys(x.m.images)));
+assert(again.size === 1 && again.has([...allIds][0]), 'only the picture the phone does not have is sent');
+c.ws.close();
+
+// without "have" (app restarted, older phone version) everything is sent as before
+c = await client(['images']);
+c.send({ type: 'hello', v: 1, deviceId: 'img-test', deviceName: 't', platform: 'test', caps: c.caps, token });
+await c.wait(600);
+const full = new Set(c.log.filter((x) => x.m.type === 'images').flatMap((x) => Object.keys(x.m.images)));
+assert(full.size === 4, `without "have" all pictures are sent (${full.size} of 4)`);
 c.ws.close();
 
 // an older phone (no caps) still gets pictures inline

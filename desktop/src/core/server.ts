@@ -471,6 +471,13 @@ export class DeckServer extends EventEmitter {
       s.deviceId = msg.deviceId;
       s.caps = new Set(Array.isArray(msg.caps) ? msg.caps.filter((c): c is string => typeof c === 'string') : []);
       s.sentImages.clear();
+      // Pictures the phone kept from the last connection (screen was off, app reopened): only
+      // the new ones need to be sent. Ids are content hashes, so this can't show a stale picture.
+      if (s.caps.has('images') && Array.isArray(msg.have)) {
+        for (const id of msg.have.slice(0, 2000)) {
+          if (typeof id === 'string' && id.length <= 64) s.sentImages.add(id);
+        }
+      }
       s.deviceName = String(msg.deviceName ?? 'Phone').slice(0, 64);
       s.platform = String(msg.platform ?? '').slice(0, 32);
       const cfg = this.config.get();
