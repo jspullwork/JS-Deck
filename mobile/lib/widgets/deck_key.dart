@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 
 import '../protocol/messages.dart';
+import '../services/haptics.dart';
 
 Color parseHex(String? hex, Color fallback) {
   if (hex == null) return fallback;
@@ -92,7 +93,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
 
   void _onDown() {
     setState(() => _down = true);
-    HapticFeedback.lightImpact();
+    Haptics.tap();
     final repeatMs = widget.data?.repeatMs;
     if (repeatMs != null && repeatMs > 0) {
       // Once now, then — if still held after repeatDelay — every repeatMs until released.
@@ -100,7 +101,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       _stopRepeat();
       _repeatTimer = Timer(repeatDelay, () {
         _repeatTimer = Timer.periodic(Duration(milliseconds: repeatMs), (_) {
-          HapticFeedback.selectionClick();
+          Haptics.tick();
           widget.onPress(long: false);
         });
         widget.onPress(long: false);
@@ -110,7 +111,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       _longTimer?.cancel();
       _longTimer = Timer(longPressDuration, () {
         _longFired = true;
-        HapticFeedback.mediumImpact();
+        Haptics.long();
         widget.onPress(long: true);
       });
     } else {

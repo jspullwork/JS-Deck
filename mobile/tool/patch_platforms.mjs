@@ -31,6 +31,7 @@ const ANDROID_PERMS = [
   'android.permission.ACCESS_WIFI_STATE',
   'android.permission.CHANGE_WIFI_MULTICAST_STATE',
   'android.permission.CAMERA',
+  'android.permission.VIBRATE', // key taps vibrate directly (see MainActivity.kt)
 ];
 patch('android/app/src/main/AndroidManifest.xml', (xml) => {
   const missing = ANDROID_PERMS.filter((p) => !xml.includes(`"${p}"`));
