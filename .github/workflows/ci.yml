@@ -38,6 +38,8 @@ jobs:
         run: node scripts/test-images.mjs
       - name: Config safety test
         run: node scripts/test-config.mjs
+      - name: Security test
+        run: node scripts/test-security.mjs
       - name: Short soak (memory, reconnects)
         run: node --expose-gc scripts/soak.mjs 20
       - if: always()

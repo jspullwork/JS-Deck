@@ -297,8 +297,15 @@ function renderSidebar() {
 
 function renderExpiry() {
   if (!state) return;
-  const sec = Math.max(0, Math.round((state.pairing.expiresAt - Date.now()) / 1000));
-  $('pair-expiry').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} 후 만료`;
+  const mmss = (ms) => {
+    const sec = Math.max(0, Math.round(ms / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  };
+  const locked = (state.pairing.lockedUntil ?? 0) - Date.now();
+  $('pair-expiry').textContent =
+    locked > 0
+      ? `잘못된 코드가 여러 번 입력되어 ${mmss(locked)} 동안 페어링을 막았습니다`
+      : `${mmss(state.pairing.expiresAt - Date.now())} 후 만료`;
 }
 
 $('rotate-code').onclick = () => api.rotatePairing();

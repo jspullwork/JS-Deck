@@ -221,7 +221,8 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'welcome'; v: number; serverId: string; serverName: string; authed: boolean }
   | { type: 'paired'; token: string }
-  | { type: 'pairFailed'; reason: 'badCode' | 'expired' | 'tooManyAttempts' }
+  /** locked: too many wrong codes, try again later. closed: the JS-Deck window on the PC is not open. */
+  | { type: 'pairFailed'; reason: 'badCode' | 'expired' | 'tooManyAttempts' | 'locked' | 'closed' }
   | {
       type: 'layout';
       pageId: string;

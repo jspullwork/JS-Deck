@@ -53,7 +53,7 @@ Phone                                   PC
 |---|---|
 | `welcome` | `v`, `serverId`, `serverName`, `authed` |
 | `paired` | `token` |
-| `pairFailed` | `reason`: `badCode` \| `expired` \| `tooManyAttempts` |
+| `pairFailed` | `reason`: `badCode` \| `expired` \| `tooManyAttempts` \| `locked`(잘못된 코드가 여러 번 들어와 잠시 막힘) \| `closed`(PC에서 JS-Deck 창이 열려 있지 않음) |
 | `layout` | `pageId`, `pageName`, `rows`, `cols`, `canGoBack`, `pageIndex?`, `pageCount?`, `keys: WireKey[]` (폴더 안에서는 `pageIndex` 없음) |
 | `keyResult` | `pageId`, `index`, `ok`, `error?` |
 | `keys` | `pageId`, `keys: WireKey[]` — 현재 페이지의 일부 키만 교체 (실시간 키, 바뀐 것만 약 1초마다) |

@@ -40,6 +40,7 @@ JSDECK_DRY_RUN=1 JSDECK_DATA_DIR=.jsdeck-test npm run headless   # UI 없이 서
 node scripts/test-client.mjs <페어링코드> [port]                  # 프로토콜 E2E 테스트
 node scripts/test-images.mjs                                      # 그림 캐시 테스트
 node scripts/test-config.mjs                                      # 설정 파일 손상·쓰기 실패 대비 테스트
+node scripts/test-security.mjs                                    # 웹 페이지 차단, 페어링 추측 방지, 잘못된 토큰
 npm run test:editor                # 편집기 UI 테스트 (드래그 교체, 복사·되돌리기, 기본 아이콘)
 node --expose-gc scripts/soak.mjs 600   # 장시간 부하·재연결 테스트 (메모리·통신량 측정)
 ```

@@ -259,6 +259,8 @@ class DeckConnection extends ChangeNotifier {
         message = switch (m['reason']) {
           'expired' => '코드가 만료되었습니다. PC에 표시된 새 코드를 입력하세요.',
           'tooManyAttempts' => '시도 횟수를 초과했습니다. 잠시 후 다시 시도하세요.',
+          'locked' => '잘못된 코드가 여러 번 입력되어 잠시 페어링이 막혔습니다. PC 화면의 새 코드로 잠시 후 다시 시도하세요.',
+          'closed' => 'PC에서 JS-Deck 창을 열어 둔 상태에서 페어링하세요.',
           _ => '코드가 올바르지 않습니다.',
         };
         _set(ConnStatus.needsPairing);

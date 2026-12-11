@@ -19,6 +19,10 @@ import {
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_MS = 15_000;
 const MAX_PAIR_ATTEMPTS = 5;
+/** Wrong pairing codes (all connections together) before pairing is locked for a while. */
+const MAX_PAIR_FAILS = 10;
+const PAIR_LOCK_FIRST_MS = 60_000;
+const PAIR_LOCK_MAX_MS = 30 * 60_000;
 const MAX_PAGE_STACK = 16;
 
 export interface SessionInfo {
@@ -133,6 +137,16 @@ export class DeckServer extends EventEmitter {
   private lastScreenTimeout: number;
   readonly live: LiveManager;
   port = 0;
+  /**
+   * New phones can pair only while this is true. The Electron app sets it while the JS-Deck
+   * window is on screen (the code is read from there anyway), so nobody can pair while the
+   * app sits in the tray. Headless / tests: always open.
+   */
+  pairingOpen = true;
+  /** Until when pairing is locked after too many wrong codes (0 = not locked). */
+  pairLockedUntil = 0;
+  private pairFails = 0;
+  private pairLockMs = 0;
 
   constructor(
     readonly config: ConfigStore,
@@ -176,7 +190,13 @@ export class DeckServer extends EventEmitter {
         // Attach the WebSocket server only once the port is ours: it re-emits the HTTP server's
         // errors on itself, and an unhandled EADDRINUSE there crashed the app instead of
         // letting start() move on to the next port.
-        const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+        const wss = new WebSocketServer({
+          server,
+          maxPayload: 64 * 1024,
+          // Phones (dart:io) send no Origin header; browsers always do. Refusing those keeps
+          // web pages (opened on any device in the network) from talking to the deck.
+          verifyClient: (info: { req: http.IncomingMessage }) => !info.req.headers.origin,
+        });
         wss.on('error', (e) => console.warn('[ws] server error:', e.message));
         this.http = server;
         this.wss = wss;
@@ -500,11 +520,33 @@ export class DeckServer extends EventEmitter {
         s.ws.close(4004, 'too many pairing attempts');
         return;
       }
+      if (!this.pairingOpen) {
+        s.send({ type: 'pairFailed', reason: 'closed' });
+        return;
+      }
+      if (Date.now() < this.pairLockedUntil) {
+        s.send({ type: 'pairFailed', reason: 'locked' });
+        return;
+      }
       const result = this.pairing.verify(msg.code);
       if (result !== 'ok') {
+        // Guessing over many connections: after a few wrong codes in total, lock pairing for a
+        // minute (doubling up to 30) and show a new code. The 6 digits can't be brute-forced.
+        if (result === 'badCode' && ++this.pairFails >= MAX_PAIR_FAILS) {
+          this.pairFails = 0;
+          this.pairLockMs = Math.min(PAIR_LOCK_MAX_MS, this.pairLockMs ? this.pairLockMs * 2 : PAIR_LOCK_FIRST_MS);
+          this.pairLockedUntil = Date.now() + this.pairLockMs;
+          this.pairing.rotate();
+          console.warn(`[pair] too many wrong codes; pairing locked for ${this.pairLockMs / 1000}s`);
+          this.emit('pairingLock', this.pairLockedUntil);
+          s.send({ type: 'pairFailed', reason: 'locked' });
+          return;
+        }
         s.send({ type: 'pairFailed', reason: result });
         return;
       }
+      this.pairFails = 0;
+      this.pairLockMs = 0;
       const token = newToken();
       this.config.update((cfg) => {
         cfg.devices = cfg.devices.filter((d) => d.deviceId !== s.deviceId);

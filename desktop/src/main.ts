@@ -96,7 +96,12 @@ async function snapshot() {
     profile: cfg.profile,
     devices: cfg.devices.map(({ tokenHash: _omit, ...d }) => d),
     sessions: deck.server.sessionList(),
-    pairing: { code: pairing.code, expiresAt: pairing.expiresAt, qr: await deck.pairingQrDataUrl() },
+    pairing: {
+      code: pairing.code,
+      expiresAt: pairing.expiresAt,
+      qr: await deck.pairingQrDataUrl(),
+      lockedUntil: deck.server.pairLockedUntil,
+    },
     platform: process.platform,
     settings: {
       openAtLogin: loginItemEnabled(),
@@ -152,6 +157,14 @@ function showWindow() {
   });
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // The editor never navigates; anything that tries (a dropped link, a bug) is stopped.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Pairing is possible only while this window is on screen (see DeckServer.pairingOpen).
+  const pairingWindow = () => {
+    if (deck) deck.server.pairingOpen = !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+  };
+  for (const ev of ['show', 'hide', 'minimize', 'restore', 'closed'] as const) win.on(ev as 'show', pairingWindow);
+  pairingWindow();
   // Dev aid: JSDECK_SCREENSHOT=out.png captures the window once and quits.
   const shotPath = process.env.JSDECK_SCREENSHOT;
   if (shotPath) {
@@ -316,6 +329,8 @@ async function boot() {
   deck.config.on('change', pushState);
   deck.pairing.on('change', pushState);
   deck.server.on('sessions', pushState);
+  deck.server.on('pairingLock', pushState);
+  deck.server.pairingOpen = false; // until the window is shown
 
   try {
     await deck.start();
