@@ -51,6 +51,8 @@ const IOS_KEYS = {
   NSLocalNetworkUsageDescription:
     '<string>같은 Wi-Fi에 있는 PC를 찾고 연결하기 위해 로컬 네트워크 접근이 필요합니다.</string>',
   NSBonjourServices: '<array>\n\t\t<string>_jsdeck._tcp</string>\n\t</array>',
+  // iPad: always full screen (no split view squeezing the deck into a narrow window).
+  UIRequiresFullScreen: '<true/>',
   NSCameraUsageDescription: '<string>PC에 표시된 페어링 QR 코드를 스캔하기 위해 카메라가 필요합니다.</string>',
 };
 patch('ios/Runner/Info.plist', (plist) => {

@@ -266,6 +266,14 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
       ],
     );
 
+    // All text in a key is sized from the key, so the phone's large-font setting would only
+    // make it overflow: draw keys at their own scale on every device.
+    return MediaQuery.withNoTextScaling(
+      child: _listener(content, bg, radius, s),
+    );
+  }
+
+  Widget _listener(Widget content, Color bg, BorderRadius radius, double s) {
     return Listener(
       onPointerDown: (_) => _onDown(),
       onPointerUp: (_) => _onUp(cancelled: false),

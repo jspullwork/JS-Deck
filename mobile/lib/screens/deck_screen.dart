@@ -11,6 +11,21 @@ import '../services/deck_connection.dart';
 import '../services/image_store.dart';
 import '../widgets/deck_key.dart';
 
+/// Margin kept on both sides of the key grid (close button left, page bar right). The same on
+/// both sides whether or not there are pages, so the grid stays centred and never shifts.
+const double deckSideMargin = 48;
+
+/// Key size and gap that fit [rows] x [cols] square keys into [box] (the safe area), with
+/// [deckSideMargin] left and right and a small padding. Works for any screen size or shape.
+({double size, double gap}) deckKeyGeometry(Size box, int rows, int cols) {
+  const pad = 8.0;
+  final availW = box.width - pad * 2 - deckSideMargin * 2;
+  final availH = box.height - pad * 2;
+  // gap = 10% of key size: size*cols + 0.1*size*(cols-1) = avail
+  final size = max(0.0, min(availW / (cols + 0.1 * (cols - 1)), availH / (rows + 0.1 * (rows - 1))));
+  return (size: size, gap: size * 0.1);
+}
+
 /// Full-screen button grid for the connected PC.
 class DeckScreen extends StatefulWidget {
   const DeckScreen({super.key});
@@ -234,13 +249,21 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
               ],
               Positioned.fill(
                 child: SafeArea(
-                  // Landscape only: the page bar sits on the right, height goes to the keys.
+                  // All the height goes to the keys. The side columns hold the controls:
+                  // left = close / connection status, right = pages.
                   child: Stack(
                     children: [
                       if (layout != null) Positioned.fill(child: _grid(layout)),
-                      Positioned(top: 4, left: 4, child: _topBar(layout)),
+                      Positioned(top: 0, left: 0, width: _pageBarSize, child: _closeButton(layout)),
                       if (layout != null && _hasPages(layout))
-                        Positioned(top: 0, bottom: 0, right: 0, width: _pageBarSize, child: _pageBar(layout)),
+                        Positioned(
+                          top: _pageBarSize,
+                          bottom: _pageBarSize,
+                          right: 0,
+                          width: _pageBarSize,
+                          // Many pages on a short screen: shrink instead of overflowing.
+                          child: FittedBox(fit: BoxFit.scaleDown, child: _pageBar(layout)),
+                        ),
                     ],
                   ),
                 ),
@@ -253,38 +276,36 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _topBar(DeckLayout? layout) {
+  /// Top-left: leave the deck. The dot shows the connection; the tooltip (long press) names
+  /// the PC and page. Sits in the side margin so it never takes height from the keys.
+  Widget _closeButton(DeckLayout? layout) {
     final color = switch (conn.status) {
       ConnStatus.connected => Colors.greenAccent,
       ConnStatus.connecting || ConnStatus.reconnecting || ConnStatus.needsPairing => Colors.amber,
       _ => Colors.redAccent,
     };
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(context).pop(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.close, size: 16, color: Colors.white38),
-            const SizedBox(width: 6),
-            Icon(Icons.circle, size: 8, color: color),
-            const SizedBox(width: 6),
-            Text(
-              [conn.serverName, if (layout != null && layout.pageName.isNotEmpty) layout.pageName]
-                  .whereType<String>()
-                  .join(' · '),
-              style: const TextStyle(color: Colors.white38, fontSize: 12),
-            ),
-          ]),
-        ),
+    final name = [conn.serverName, if (layout != null && layout.pageName.isNotEmpty) layout.pageName]
+        .whereType<String>()
+        .join(' · ');
+    return SizedBox(
+      height: _pageBarSize,
+      child: IconButton(
+        tooltip: name.isEmpty ? '닫기' : '$name · 닫기',
+        onPressed: () => Navigator.of(context).pop(),
+        icon: Stack(clipBehavior: Clip.none, children: [
+          const Icon(Icons.close, size: 20, color: Colors.white38),
+          Positioned(
+            right: -4,
+            top: -4,
+            child: Icon(Icons.circle, size: 8, color: color),
+          ),
+        ]),
       ),
     );
   }
 
-  /// Width of the page bar on the right (the same margin is kept on the left).
-  static const double _pageBarSize = 48;
+  /// Width of the side columns (page bar on the right, close button on the left).
+  static const double _pageBarSize = deckSideMargin;
 
   bool _hasPages(DeckLayout l) => l.pageIndex != null && (l.pageCount ?? 0) > 1;
 
@@ -323,21 +344,12 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   /// Lays the grid out to fill the (landscape) screen, centred.
   Widget _grid(DeckLayout layout) {
     return LayoutBuilder(builder: (context, box) {
-      const pad = 12.0;
-      const topInset = 28.0; // room for the top bar
-      // Keep the same margin on BOTH sides, whether or not the page bar is shown, so the grid
-      // stays centred and never shifts when pages are added or a folder opens.
-      const sideInset = _pageBarSize;
       final rows = layout.rows;
       final cols = layout.cols;
-      final availW = box.maxWidth - pad * 2 - sideInset * 2;
-      final availH = box.maxHeight - pad * 2 - topInset;
-      // gap = 10% of key size: size*cols + 0.1*size*(cols-1) = avail
-      final size = min(availW / (cols + 0.1 * (cols - 1)), availH / (rows + 0.1 * (rows - 1)));
-      final gap = size * 0.1;
+      final (:size, :gap) = deckKeyGeometry(box.biggest, rows, cols);
 
       return Padding(
-        padding: const EdgeInsets.only(top: topInset, left: sideInset, right: sideInset),
+        padding: const EdgeInsets.symmetric(horizontal: _pageBarSize),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

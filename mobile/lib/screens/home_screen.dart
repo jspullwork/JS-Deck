@@ -118,8 +118,11 @@ class _HomeScreenState extends State<HomeScreen> {
           final savedIds = saved.map((s) => s.serverId).toSet();
           final found = services.discovery.servers.where((d) => !savedIds.contains(d.serverId)).toList();
           final online = services.discovery.servers.map((d) => d.serverId).toSet();
+          // Tablets: keep the list a readable width, centred.
+          final width = MediaQuery.sizeOf(context).width;
+          final side = width > 720 ? (width - 680) / 2 : 16.0;
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(side, 16, side, 16),
             children: [
               Row(children: [
                 Expanded(

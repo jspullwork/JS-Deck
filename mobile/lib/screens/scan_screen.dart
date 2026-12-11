@@ -46,9 +46,10 @@ class _ScanScreenState extends State<ScanScreen> {
         children: [
           MobileScanner(controller: _controller, onDetect: _onDetect),
           Center(
+            // Frame fits small phones in landscape as well as tablets.
             child: Container(
-              width: 240,
-              height: 240,
+              width: (MediaQuery.sizeOf(context).shortestSide * 0.55).clamp(160.0, 320.0),
+              height: (MediaQuery.sizeOf(context).shortestSide * 0.55).clamp(160.0, 320.0),
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.white70, width: 2),
                 borderRadius: BorderRadius.circular(16),
@@ -58,7 +59,7 @@ class _ScanScreenState extends State<ScanScreen> {
           Positioned(
             left: 24,
             right: 24,
-            bottom: 48,
+            bottom: 16,
             child: Text(
               _hint ?? 'PC의 JS-Deck 창에 표시된 QR 코드를 비춰주세요',
               textAlign: TextAlign.center,
