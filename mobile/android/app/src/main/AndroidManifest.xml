@@ -10,6 +10,7 @@
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
+            android:screenOrientation="userLandscape"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""

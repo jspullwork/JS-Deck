@@ -285,11 +285,21 @@
           <label class="switch">
             <input type="checkbox" id="f-long-on" />
             <span class="switch-ui"></span>
-            <span>길게 누르기 <span class="muted small">0.5초 이상 누를 때 다른 동작</span></span>
+            <span>길게 누르기 <span class="muted small">다른 동작, 또는 누르고 있는 동안 반복</span></span>
           </label>
           <div id="f-long" class="subsection" hidden>
-            <select id="f-long-type"></select>
-            <div id="f-long-fields"></div>
+            <select id="f-long-mode">
+              <option value="action">0.5초 이상 누르면 다른 동작 실행</option>
+              <option value="repeat">누르고 있는 동안 반복</option>
+            </select>
+            <div id="f-long-action" class="subsection-inner">
+              <select id="f-long-type"></select>
+              <div id="f-long-fields"></div>
+            </div>
+            <div id="f-long-repeat" class="subsection-inner" hidden>
+              <label class="inline"><input id="f-repeat-interval" type="number" min="0.05" max="5" step="0.05" />초마다 반복</label>
+              <p class="hint">누르는 즉시 한 번 실행하고, 0.4초 넘게 누르고 있으면 손을 뗄 때까지 반복합니다. 볼륨 조절 등에 쓰세요.</p>
+            </div>
           </div>
 
           <label class="switch">

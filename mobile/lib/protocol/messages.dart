@@ -8,6 +8,8 @@ const int defaultPort = 47800;
 
 /// Hold time that turns a press into a long press (keys with a long action only).
 const Duration longPressDuration = Duration(milliseconds: 500);
+/// Hold time before a repeating key starts repeating.
+const Duration repeatDelay = Duration(milliseconds: 400);
 
 /// A key as rendered on the phone. Actions themselves stay on the PC.
 class WireKey {
@@ -24,6 +26,8 @@ class WireKey {
   final String titleSize; // small | medium | large
   /// The key has a long-press action: wait before sending a press.
   final bool hasLong;
+  /// Repeat the press every this many ms while held (volume keys etc.).
+  final int? repeatMs;
   /// Toggle key in its second state (null = not a toggle key).
   final bool? toggled;
   /// Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining).
@@ -45,6 +49,7 @@ class WireKey {
     this.titlePosition = 'bottom',
     this.titleSize = 'medium',
     this.hasLong = false,
+    this.repeatMs,
     this.toggled,
     this.progress,
     this.meters,
@@ -63,6 +68,7 @@ class WireKey {
         titlePosition: (j['titlePosition'] as String?) ?? 'bottom',
         titleSize: (j['titleSize'] as String?) ?? 'medium',
         hasLong: (j['hasLong'] as bool?) ?? false,
+        repeatMs: (j['repeatMs'] as num?)?.toInt(),
         toggled: j['toggled'] as bool?,
         progress: (j['progress'] as num?)?.toDouble(),
         meters: (j['meters'] as List?)

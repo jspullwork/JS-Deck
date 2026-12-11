@@ -39,6 +39,13 @@ patch('android/app/src/main/AndroidManifest.xml', (xml) => {
   return xml.replace(/(<manifest[^>]*>)/, `$1\n${lines}`);
 });
 
+// Landscape only (left/right follow the device and the user's rotation lock).
+patch('android/app/src/main/AndroidManifest.xml', (xml) =>
+  xml.includes('android:screenOrientation')
+    ? xml
+    : xml.replace(/(android:name="\.MainActivity")/, '$1\n            android:screenOrientation="userLandscape"'),
+);
+
 // ---- iOS ----
 const IOS_KEYS = {
   NSLocalNetworkUsageDescription:
@@ -52,5 +59,13 @@ patch('ios/Runner/Info.plist', (plist) => {
     if (out.includes(`<key>${key}</key>`)) continue;
     out = out.replace(/(<dict>)/, `$1\n\t<key>${key}</key>\n\t${value}`);
   }
+  // Landscape only, on iPhone and iPad.
+  out = out.replace(
+    /(<key>UISupportedInterfaceOrientations(?:~ipad)?<\/key>\s*<array>)[\s\S]*?(<\/array>)/g,
+    (m, open, close) =>
+      open +
+      '\n\t\t<string>UIInterfaceOrientationLandscapeLeft</string>\n\t\t<string>UIInterfaceOrientationLandscapeRight</string>\n\t' +
+      close,
+  );
   return out;
 });

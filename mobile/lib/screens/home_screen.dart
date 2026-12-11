@@ -65,6 +65,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final value = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // landscape + keyboard leaves little height
         title: const Text('IP 주소로 연결'),
         content: TextField(
           controller: controller,

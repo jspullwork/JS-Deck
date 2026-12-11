@@ -95,6 +95,10 @@ await c.next('keyResult');
 c.send({ type: 'ping', t: 42 });
 assert((await c.next('pong')).t === 42, 'ping/pong works');
 
+// Repeat while held: volume keys advertise their interval and don't wait for a long press.
+const v7 = layout.keys.find((k) => k.index === 7);
+assert(v7.repeatMs === 150 && !v7.hasLong, 'volume key repeats every 150 ms while held');
+
 // Long press: key 2 (Undo) has a long action (Redo); layout advertises it.
 assert(layout.keys.find((k) => k.index === 2)?.hasLong === true, 'layout marks keys with a long-press action');
 c.send({ type: 'press', pageId: 'home', index: 2, long: true });

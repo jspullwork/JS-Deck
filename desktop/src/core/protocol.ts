@@ -57,6 +57,11 @@ export interface KeyConfig {
   /** Runs instead of `action` when the key is held for LONG_PRESS_MS. */
   longAction?: KeyAction;
   /**
+   * Holding the key repeats `action` (e.g. volume up/down): once on touch, then every
+   * `intervalMs` after an initial REPEAT_DELAY_MS. Timed by the phone. Excludes longAction.
+   */
+  repeat?: { intervalMs: number };
+  /**
    * Makes this a two-state key. State 0 uses the fields above; state 1 uses these
    * (missing appearance fields fall back to state 0). Each press runs the current
    * state's action, then flips the state.
@@ -103,6 +108,8 @@ export interface ToggleState {
 
 /** How long a key must be held to count as a long press (phone side). */
 export const LONG_PRESS_MS = 500;
+/** Hold time before a repeating key starts repeating (phone side). */
+export const REPEAT_DELAY_MS = 400;
 
 export interface Page {
   id: string;
@@ -166,6 +173,8 @@ export interface WireKey {
   titleSize?: TitleSize;
   /** The key has a long-press action: the phone must wait to tell short from long. */
   hasLong?: boolean;
+  /** Repeat the press every this many ms while held (see KeyConfig.repeat). */
+  repeatMs?: number;
   /** Toggle key currently in its second state. */
   toggled?: boolean;
   /** Live keys: 0..1 fill of a bar along the bottom (usage meters, timer remaining). */

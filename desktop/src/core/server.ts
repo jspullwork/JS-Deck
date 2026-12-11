@@ -110,7 +110,9 @@ function toWireKey(index: number, k: KeyConfig, toggled: boolean): WireKey {
     kind: (s?.action ?? k.action).type,
     titlePosition: k.titlePosition,
     titleSize: k.titleSize,
-    hasLong: !!k.longAction || undefined,
+    // A repeating key fires on touch and repeats while held, so it never waits for a long press.
+    hasLong: (!!k.longAction && !k.repeat) || undefined,
+    repeatMs: k.repeat && !k.live ? k.repeat.intervalMs : undefined,
     toggled: k.toggle ? toggled : undefined,
   };
 }

@@ -285,7 +285,13 @@ function keyElement(k, index) {
   } else if (lv) {
     icon.style.fontSize = 'calc(var(--key, 84px) * .26)';
   }
-  if (hasLongPress(k)) el.append(longBadge());
+  if (k.repeat && !k.live) {
+    const b = document.createElement('span');
+    b.className = 'long-badge';
+    b.title = '누르고 있으면 반복';
+    b.textContent = '⟳';
+    el.append(b);
+  } else if (hasLongPress(k)) el.append(longBadge());
   return el;
 }
 
@@ -646,6 +652,7 @@ function renderEditor() {
   $('icon-palette').hidden = true;
   // Long press / toggle are edited as drafts so typing doesn't rebuild the fields.
   longDraft = k.longAction ? structuredClone(k.longAction) : null;
+  repeatDraft = k.repeat?.intervalMs ?? null;
   toggleDraft = k.toggle ? structuredClone(k.toggle) : null;
   renderExtras();
   const a = k.action ?? { type: 'none' };
@@ -748,7 +755,8 @@ function summarizeKey(k) {
   } else {
     parts.push(describeAction(k.action));
   }
-  if (k.longAction) parts.push(`길게: ${describeAction(k.longAction)}`);
+  if (k.repeat) parts.push(`누르고 있으면 ${k.repeat.intervalMs / 1000}초마다 반복`);
+  if (k.longAction && !k.repeat) parts.push(`길게: ${describeAction(k.longAction)}`);
   if (k.toggle) parts.push(`토글 → ${describeAction(k.toggle.action)}`);
   return parts.join(' · ');
 }
@@ -810,10 +818,16 @@ function commitFromForm() {
   try {
     const chosen = $('f-action').value;
     k.action = chosen.startsWith('live:') ? { type: 'none' } : readAction(chosen);
-    if (longDraft) {
-      validateStep(longDraft, '길게 누르기');
-      k.longAction = structuredClone(longDraft);
-    } else delete k.longAction;
+    if (repeatDraft !== null) {
+      k.repeat = { intervalMs: repeatDraft };
+      delete k.longAction;
+    } else {
+      delete k.repeat;
+      if (longDraft) {
+        validateStep(longDraft, '길게 누르기');
+        k.longAction = structuredClone(longDraft);
+      } else delete k.longAction;
+    }
     if (toggleDraft) {
       validateStep(toggleDraft.action, '토글 두 번째 상태');
       const t = structuredClone(toggleDraft);
@@ -1224,6 +1238,7 @@ $('f-action').addEventListener('change', showLiveFields);
 // ---------------- long press & toggle ----------------
 
 let longDraft = null; // KeyAction | null
+let repeatDraft = null; // interval in ms | null (repeat while held)
 let toggleDraft = null; // { action, title?, icon?, color? } | null
 
 /** Simple actions the long-press / toggle editors offer (no nested multi actions). */
@@ -1248,8 +1263,13 @@ function actionEditor(select, fieldsBox, getAction, setAction) {
 }
 
 function renderExtras() {
-  $('f-long-on').checked = !!longDraft;
-  $('f-long').hidden = !longDraft;
+  const longOn = !!longDraft || repeatDraft !== null;
+  $('f-long-on').checked = longOn;
+  $('f-long').hidden = !longOn;
+  $('f-long-mode').value = repeatDraft !== null ? 'repeat' : 'action';
+  $('f-long-action').hidden = repeatDraft !== null;
+  $('f-long-repeat').hidden = repeatDraft === null;
+  if (repeatDraft !== null) $('f-repeat-interval').value = String(repeatDraft / 1000);
   if (longDraft) {
     actionEditor($('f-long-type'), $('f-long-fields'), () => longDraft, (a) => (longDraft = a));
   }
@@ -1263,7 +1283,24 @@ function renderExtras() {
   }
 }
 
+$('f-long-mode').onchange = (e) => {
+  if (e.target.value === 'repeat') {
+    repeatDraft = repeatDraft ?? 200;
+    longDraft = null;
+  } else {
+    repeatDraft = null;
+    longDraft = longDraft ?? newStep('hotkey');
+  }
+  renderExtras();
+  commitFromForm();
+};
+$('f-repeat-interval').addEventListener('input', () => {
+  const sec = Number($('f-repeat-interval').value);
+  if (!(sec > 0)) return;
+  repeatDraft = Math.min(5000, Math.max(50, Math.round((sec * 1000) / 50) * 50));
+});
 $('f-long-on').onchange = (e) => {
+  repeatDraft = null;
   longDraft = e.target.checked ? newStep('hotkey') : null;
   renderExtras();
   if (!longDraft) commitFromForm(); // a new empty hotkey isn't valid yet; commit once it's filled in

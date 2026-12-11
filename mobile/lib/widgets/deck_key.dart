@@ -51,6 +51,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   String? _imageSrc;
   Timer? _longTimer;
   bool _longFired = false;
+  Timer? _repeatTimer;
   late final AnimationController _feedback =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
 
@@ -76,14 +77,32 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _longTimer?.cancel();
+    _stopRepeat();
     _feedback.dispose();
     super.dispose();
+  }
+
+  void _stopRepeat() {
+    _repeatTimer?.cancel();
+    _repeatTimer = null;
   }
 
   void _onDown() {
     setState(() => _down = true);
     HapticFeedback.lightImpact();
-    if (widget.data?.hasLong == true) {
+    final repeatMs = widget.data?.repeatMs;
+    if (repeatMs != null && repeatMs > 0) {
+      // Once now, then — if still held after repeatDelay — every repeatMs until released.
+      widget.onPress(long: false);
+      _stopRepeat();
+      _repeatTimer = Timer(repeatDelay, () {
+        _repeatTimer = Timer.periodic(Duration(milliseconds: repeatMs), (_) {
+          HapticFeedback.selectionClick();
+          widget.onPress(long: false);
+        });
+        widget.onPress(long: false);
+      });
+    } else if (widget.data?.hasLong == true) {
       _longFired = false;
       _longTimer?.cancel();
       _longTimer = Timer(longPressDuration, () {
@@ -98,6 +117,7 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
 
   void _onUp({required bool cancelled}) {
     setState(() => _down = false);
+    _stopRepeat();
     if (widget.data?.hasLong == true) {
       _longTimer?.cancel();
       if (!_longFired && !cancelled) widget.onPress(long: false);
@@ -210,7 +230,13 @@ class _DeckKeyState extends State<DeckKey> with SingleTickerProviderStateMixin {
               ),
             ),
           ),
-        if (d.hasLong && d.progress == null)
+        if (d.repeatMs != null)
+          Positioned(
+            bottom: s * 0.05,
+            right: s * 0.07,
+            child: Icon(Icons.repeat, size: s * 0.12, color: fg.withValues(alpha: 0.55)),
+          ),
+        if (d.hasLong && d.progress == null && d.repeatMs == null)
           Positioned(
             bottom: s * 0.05,
             right: s * 0.07,

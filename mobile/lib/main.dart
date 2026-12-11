@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
@@ -23,6 +24,8 @@ late final Services services;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Landscape only; left/right follow the device (and the user's rotation lock).
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
   services = Services(await Storage.open(), DiscoveryService());
   runApp(const JsDeckApp());
 }

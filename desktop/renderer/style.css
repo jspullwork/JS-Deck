@@ -294,3 +294,9 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 
 /* empty slots let the phone background show through (same as on the phone) */
 .key.empty { background: rgba(26, 29, 35, .5); }
+
+.subsection-inner { display: flex; flex-direction: column; gap: 8px; }
+.subsection-inner[hidden] { display: none !important; }
+
+.subsection-inner { display: flex; flex-direction: column; gap: 8px; }
+.subsection-inner[hidden] { display: none !important; }

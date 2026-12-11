@@ -75,8 +75,9 @@ export function defaultProfile(): Profile {
             action: { type: 'media', command: 'playpause' },
             toggle: { title: '일시정지', icon: '⏸️', color: '#1f5a8a', action: { type: 'media', command: 'playpause' } },
           },
-          '6': { title: 'Vol -', icon: '🔉', color: '#333842', action: { type: 'media', command: 'voldown' } },
-          '7': { title: 'Vol +', icon: '🔊', color: '#333842', action: { type: 'media', command: 'volup' } },
+          // Hold to keep changing the volume.
+          '6': { title: 'Vol -', icon: '🔉', color: '#333842', action: { type: 'media', command: 'voldown' }, repeat: { intervalMs: 150 } },
+          '7': { title: 'Vol +', icon: '🔊', color: '#333842', action: { type: 'media', command: 'volup' }, repeat: { intervalMs: 150 } },
           // Shows the PC's real speaker state (stays right when muted elsewhere); press = mute.
           '8': { color: '#333842', live: { kind: 'speaker' }, action: { type: 'none' } },
           '9': { title: 'Hello', icon: '👋', color: '#c2571a', action: { type: 'text', text: '안녕하세요! Hello from JS-Deck' } },
@@ -142,6 +143,10 @@ export function validateProfile(p: Profile): void {
       if (key.toggle) validateAction(key.toggle.action, `${where} toggle`);
       for (const img of [key.image, key.toggle?.image]) {
         if (img && img.length > 512 * 1024) throw new Error(`${where} image is too large (max 512KB)`);
+      }
+      if (key.repeat !== undefined) {
+        const ms = key.repeat?.intervalMs;
+        if (!Number.isInteger(ms) || ms < 50 || ms > 5000) throw new Error(`${where}: repeat interval must be 50..5000 ms`);
       }
       if (key.titlePosition && !['top', 'middle', 'bottom', 'hidden'].includes(key.titlePosition)) {
         throw new Error(`${where}: bad titlePosition`);
