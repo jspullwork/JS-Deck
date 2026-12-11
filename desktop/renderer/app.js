@@ -877,28 +877,18 @@ function onGridSize() {
   const cols = Math.min(8, Math.max(1, Number($('cols').value) || 1));
   if (rows === draft.rows && cols === draft.cols) return;
   const oldCols = draft.cols;
-  let hiddenNow = 0;
-  let restored = 0;
   for (const p of Object.values(draft.pages)) {
     const byPos = {}; // "row,col" -> key
-    const fromHidden = new Set();
     for (const [i, k] of Object.entries(p.keys)) byPos[`${Math.floor(Number(i) / oldCols)},${Number(i) % oldCols}`] = k;
     for (const [pos, k] of Object.entries(p.hidden ?? {})) {
-      if (byPos[pos]) continue; // a key placed there since wins
-      byPos[pos] = k;
-      fromHidden.add(pos);
+      if (!byPos[pos]) byPos[pos] = k; // a key placed there since wins
     }
     const keys = {};
     const hidden = {};
     for (const [pos, k] of Object.entries(byPos)) {
       const [r, c] = pos.split(',').map(Number);
-      if (r < rows && c < cols) {
-        keys[r * cols + c] = k;
-        if (fromHidden.has(pos)) restored++;
-      } else {
-        hidden[pos] = k;
-        if (!fromHidden.has(pos)) hiddenNow++;
-      }
+      if (r < rows && c < cols) keys[r * cols + c] = k;
+      else hidden[pos] = k;
     }
     p.keys = keys;
     if (Object.keys(hidden).length) p.hidden = hidden;
@@ -914,10 +904,6 @@ function onGridSize() {
   draft.cols = cols;
   renderAll();
   scheduleSave();
-  const notes = [];
-  if (hiddenNow) notes.push(`격자 밖의 키 ${hiddenNow}개를 숨겨 두었습니다 (다시 늘리면 돌아옵니다)`);
-  if (restored) notes.push(`숨겨 둔 키 ${restored}개를 되살렸습니다`);
-  if (notes.length) $('save-status').textContent = notes.join(' · ');
 }
 $('rows').onchange = onGridSize;
 $('cols').onchange = onGridSize;
