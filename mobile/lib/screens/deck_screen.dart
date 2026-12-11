@@ -219,28 +219,36 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
   Widget _deck(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: conn,
-          builder: (context, _) {
-            final layout = conn.layout;
-            // Landscape only: the page bar sits on the right, height goes to the keys.
-            final bg = layout == null ? null : _background(layout);
-            return Stack(
-              children: [
-                if (bg != null) ...[
-                  Positioned.fill(child: Image(image: bg, fit: BoxFit.cover, gaplessPlayback: true)),
-                  Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: layout!.backgroundDim))),
-                ],
-                if (layout != null) Positioned.fill(child: _grid(layout)),
-                Positioned(top: 4, left: 4, child: _topBar(layout)),
-                if (layout != null && _hasPages(layout))
-                  Positioned(top: 0, bottom: 0, right: 0, width: _pageBarSize, child: _pageBar(layout)),
-                if (conn.status != ConnStatus.connected) Positioned.fill(child: _overlay()),
+      body: ListenableBuilder(
+        listenable: conn,
+        builder: (context, _) {
+          final layout = conn.layout;
+          final bg = layout == null ? null : _background(layout);
+          return Stack(
+            children: [
+              // The background fills the whole screen, including the notch / home-bar areas;
+              // keys and controls stay inside the safe area so nothing hides behind the notch.
+              if (bg != null) ...[
+                Positioned.fill(child: Image(image: bg, fit: BoxFit.cover, gaplessPlayback: true)),
+                Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: layout!.backgroundDim))),
               ],
-            );
-          },
-        ),
+              Positioned.fill(
+                child: SafeArea(
+                  // Landscape only: the page bar sits on the right, height goes to the keys.
+                  child: Stack(
+                    children: [
+                      if (layout != null) Positioned.fill(child: _grid(layout)),
+                      Positioned(top: 4, left: 4, child: _topBar(layout)),
+                      if (layout != null && _hasPages(layout))
+                        Positioned(top: 0, bottom: 0, right: 0, width: _pageBarSize, child: _pageBar(layout)),
+                    ],
+                  ),
+                ),
+              ),
+              if (conn.status != ConnStatus.connected) Positioned.fill(child: _overlay()),
+            ],
+          );
+        },
       ),
     );
   }
