@@ -337,35 +337,82 @@ function renderGrid() {
       renderGrid();
       renderEditor();
     };
+    el.dataset.index = String(i);
     el.draggable = true;
-    el.ondragstart = (e) => e.dataTransfer.setData('application/x-jsdeck-key', String(i));
+    // The picture must not start the browser's own image drag: on Windows that drag also
+    // carries the picture as a file, and the drop would be taken for a file from Explorer.
+    el.querySelector('img')?.setAttribute('draggable', 'false');
+    el.ondragstart = (e) => {
+      e.dataTransfer.setData(KEY_DRAG, String(i));
+      e.dataTransfer.effectAllowed = 'move';
+      el.classList.add('dragging');
+    };
+    el.ondragend = () => el.classList.remove('dragging');
     el.ondragover = (e) => {
       e.preventDefault();
       el.classList.add('dragover');
     };
-    el.ondragleave = () => el.classList.remove('dragover');
+    // Moving over the icon / title inside the key also fires dragleave: only react on really leaving.
+    el.ondragleave = (e) => {
+      if (!el.contains(e.relatedTarget)) el.classList.remove('dragover');
+    };
     el.ondrop = (e) => {
       e.preventDefault();
-      el.classList.remove('dragover');
-      // 1) a file / app / shortcut from Explorer or Finder
-      const file = e.dataTransfer.files?.[0];
-      if (file) {
-        dropFile(i, api.pathForFile(file));
-        return;
-      }
-      // 2) a URL dragged from a browser
-      const uri = (e.dataTransfer.getData('text/uri-list') || '').split('\n').find((l) => l && !l.startsWith('#'));
-      if (uri && /^https?:\/\//i.test(uri.trim())) {
-        dropUrl(i, uri.trim());
-        return;
-      }
-      // 3) another key: swap positions
-      const from = Number(e.dataTransfer.getData('application/x-jsdeck-key'));
-      if (Number.isInteger(from) && from !== i) swapKeys(from, i);
+      e.stopPropagation();
+      dropOnKey(e, i);
     };
     grid.append(el);
   }
 }
+
+const KEY_DRAG = 'application/x-jsdeck-key';
+
+/** What was dropped on key `i`: another key (swap), a file / app from Explorer, or a web link. */
+function dropOnKey(e, i) {
+  for (const k of document.querySelectorAll('#grid .key.dragover')) k.classList.remove('dragover');
+  const dt = e.dataTransfer;
+  // 1) another key: checked first, so nothing else the drag carries can get in the way
+  if (dt.types.includes(KEY_DRAG)) {
+    const raw = dt.getData(KEY_DRAG);
+    const from = raw === '' ? NaN : Number(raw);
+    if (Number.isInteger(from) && from !== i) swapKeys(from, i);
+    return;
+  }
+  // 2) a file / app / shortcut from Explorer
+  const file = dt.files?.[0];
+  if (file) {
+    dropFile(i, api.pathForFile(file));
+    return;
+  }
+  // 3) a URL dragged from a browser
+  const uri = (dt.getData('text/uri-list') || '').split('\n').find((l) => l && !l.startsWith('#'));
+  if (uri && /^https?:\/\//i.test(uri.trim())) dropUrl(i, uri.trim());
+}
+
+/** The key nearest to a point: a drop in the gap between keys still lands on a key. */
+function nearestKeyIndex(x, y) {
+  let best = null;
+  let bestD = Infinity;
+  for (const k of document.querySelectorAll('#grid .key')) {
+    const r = k.getBoundingClientRect();
+    const dx = Math.max(r.left - x, 0, x - r.right);
+    const dy = Math.max(r.top - y, 0, y - r.bottom);
+    const d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = Number(k.dataset.index);
+    }
+  }
+  return best;
+}
+
+$('grid').addEventListener('dragover', (e) => e.preventDefault());
+$('grid').addEventListener('drop', (e) => {
+  // Only drops that missed every key (gaps, the grid's padding) arrive here.
+  e.preventDefault();
+  const i = nearestKeyIndex(e.clientX, e.clientY);
+  if (i !== null) dropOnKey(e, i);
+});
 
 /**
  * Applies { target, title, image? } to key `index` as an "open" action.
