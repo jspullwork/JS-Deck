@@ -8,6 +8,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../main.dart';
 import '../protocol/messages.dart';
 import '../services/deck_connection.dart';
+import '../services/haptics.dart';
 import '../services/image_store.dart';
 import '../widgets/deck_key.dart';
 
@@ -336,7 +337,12 @@ class _DeckScreenState extends State<DeckScreen> with WidgetsBindingObserver {
     final i = l.pageIndex!;
     final n = l.pageCount!;
     Widget arrow(IconData icon, bool enabled, bool next) => IconButton(
-          onPressed: enabled ? () => conn.navigate(next: next) : null,
+          onPressed: enabled
+              ? () {
+                  Haptics.tap(); // same feel as pressing a key
+                  conn.navigate(next: next);
+                }
+              : null,
           icon: Icon(icon),
           color: Colors.white70,
           disabledColor: Colors.white12,
