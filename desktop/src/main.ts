@@ -12,6 +12,7 @@ import { validateProfile } from './core/config';
 import { parseCommand, runCommand } from './core/command';
 import { describeFile, describeUrl, findRunningWindow, KEY_IMAGE_SIZE } from './fileinfo';
 import { focusWindow } from './core/win-windows';
+import { applyAutostart } from './autostart';
 
 // Last line of defence: a stray error in a library callback must not take the deck down
 // (in the Electron app it would also pop up an error box). Log it and keep running.
@@ -22,17 +23,17 @@ process.on('unhandledRejection', (e) => console.error('[jsdeck] unhandled reject
 const START_HIDDEN = process.argv.includes('--hidden');
 
 /**
- * Registers/unregisters start-at-login. Only for installed builds: in development the
- * executable is the generic electron.exe, which must not be added to the user's startup.
+ * Registers/unregisters start-at-login (a logon task, see autostart.ts). Only for installed
+ * builds: in development the executable is the generic electron.exe, which must not be added to
+ * the user's startup.
  */
 function applyLoginItem(enabled: boolean): void {
-  if (!app.isPackaged) return;
-  app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+  applyAutostart(enabled).catch((e) => console.warn('[autostart]', e?.message ?? e));
 }
 
+/** The saved setting is the source of truth; applyLoginItem keeps Windows in line with it. */
 function loginItemEnabled(): boolean {
-  if (!app.isPackaged) return deck.config.get().openAtLogin;
-  return app.getLoginItemSettings({ args: ['--hidden'] }).openAtLogin;
+  return deck.config.get().openAtLogin;
 }
 
 let deck: DeckApp;

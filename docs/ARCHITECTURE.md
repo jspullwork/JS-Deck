@@ -51,6 +51,8 @@ desktop/                 PC 컴패니언 (Electron + TypeScript)
   src/core/discovery.ts  mDNS
   src/fileinfo.ts        파일·바로가기 아이콘 추출 (256px)
   src/main.ts            Electron 메인(트레이, IPC)
+  src/autostart.ts       로그인 시 자동 실행 (작업 스케줄러 로그온 작업, 실패하면 Run 레지스트리)
+  build/installer.nsh    제거할 때 자동 실행 작업도 삭제
   src/headless.ts        UI 없이 서버만 실행 (개발/테스트)
   renderer/app.js        편집기 UI (순수 HTML/JS): 드래그 교체, 다중 선택, 복사·붙여넣기, 되돌리기, 기본 아이콘
   renderer/colorpicker.js  불투명도 있는 색 선택 창
