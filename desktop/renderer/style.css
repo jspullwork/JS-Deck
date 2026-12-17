@@ -300,6 +300,10 @@ label.switch input:focus-visible + .switch-ui { outline: 2px solid var(--accent)
 .bg-row { display: flex; gap: 10px; align-items: flex-start; }
 .bg-thumb { width: 54px; height: 72px; flex: none; border-radius: 6px; border: 1px solid var(--border); background: #0d0e11 center / cover no-repeat; }
 #bg-dim { width: 100%; padding: 0; }
+/* 선택 / 붙여넣기 stacked (the sidebar is too narrow for three in a row), 제거 under them */
+.bg-actions { display: flex; flex-direction: column; gap: 6px; }
+.bg-actions button:not(.link) { width: 100%; white-space: nowrap; }
+.bg-actions button.link { align-self: flex-start; padding: 0 2px; }
 
 /* empty slots let the phone background show through (same as on the phone) */
 .key.empty { background: rgba(26, 29, 35, .5); }
