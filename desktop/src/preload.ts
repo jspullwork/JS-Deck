@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('jsdeck', {
   pickImage: () => ipcRenderer.invoke('dialog:image'),
   /** Opens a picture for the phone background; resolves to a JPEG data URL or null. */
   pickBackground: () => ipcRenderer.invoke('dialog:background'),
+  /** Phone background from the clipboard (copied picture or picture file); null if none. */
+  pasteBackground: () => ipcRenderer.invoke('clipboard:background'),
   /** Opens a file picker; resolves to { target, title, image? } or null. */
   pickTarget: () => ipcRenderer.invoke('dialog:target'),
   /** Local path of a File from a drag & drop event (File.path no longer exists in Electron). */

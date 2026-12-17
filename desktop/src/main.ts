@@ -5,6 +5,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, screen, shell, systemPreferences, Tray } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DeckApp } from './core/app';
 import { lanAddresses } from './core/net';
 import type { Profile, ProfileFile } from './core/protocol';
@@ -191,6 +192,40 @@ function showWindow() {
   });
 }
 
+/** Phones are at most ~2400 px tall; 1920 px on the long side keeps it sharp and light. */
+function backgroundDataUrl(img: Electron.NativeImage): string {
+  const { width, height } = img.getSize();
+  const scale = Math.min(1, 1920 / Math.max(width, height));
+  if (scale < 1) img = img.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
+  return 'data:image/jpeg;base64,' + img.toJPEG(85).toString('base64');
+}
+
+/**
+ * A picture on the clipboard: copied image data (screenshot, image copied in a browser), or a
+ * picture file copied in Explorer (arrives as a file:// URL). Null when there is neither.
+ */
+async function clipboardPicture(): Promise<Electron.NativeImage | null> {
+  for (const item of await clipboard.read()) {
+    const imageType = item.types.find((t) => t.startsWith('image/'));
+    if (imageType) {
+      const blob = (await item.getType(imageType)) as Blob;
+      const img = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()));
+      if (!img.isEmpty()) return img;
+    }
+    if (item.types.includes('text/uri-list')) {
+      const blob = (await item.getType('text/uri-list')) as Blob;
+      for (const line of (await blob.text()).split(/\r?\n/)) {
+        if (!/^file:/i.test(line.trim())) continue;
+        const file = fileURLToPath(line.trim());
+        if (!/\.(png|jpe?g|gif|bmp|webp)$/i.test(file) || !fs.existsSync(file)) continue;
+        const img = nativeImage.createFromPath(file);
+        if (!img.isEmpty()) return img;
+      }
+    }
+  }
+  return null;
+}
+
 function registerIpc() {
   ipcMain.handle('state:get', () => snapshot());
   ipcMain.handle('profile:save', (_e, profile: Profile) => {
@@ -224,13 +259,15 @@ function registerIpc() {
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }],
     });
     if (r.canceled || !r.filePaths[0]) return null;
-    let img = nativeImage.createFromPath(r.filePaths[0]);
+    const img = nativeImage.createFromPath(r.filePaths[0]);
     if (img.isEmpty()) throw new Error('이미지를 읽지 못했습니다');
-    // Phones are at most ~2400 px tall; 1920 px on the long side keeps it sharp and light.
-    const { width, height } = img.getSize();
-    const scale = Math.min(1, 1920 / Math.max(width, height));
-    if (scale < 1) img = img.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: 'best' });
-    return 'data:image/jpeg;base64,' + img.toJPEG(85).toString('base64');
+    return backgroundDataUrl(img);
+  });
+  // Phone background from the clipboard: a copied picture (screenshot, browser image), or a
+  // picture file copied in Explorer. Resolves to null when the clipboard holds neither.
+  ipcMain.handle('clipboard:background', async () => {
+    const img = await clipboardPicture();
+    return img ? backgroundDataUrl(img) : null;
   });
   ipcMain.handle('dialog:target', async () => {
     const r = await dialog.showOpenDialog(win!, {

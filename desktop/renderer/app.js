@@ -336,13 +336,25 @@ function renderBackground() {
   grid.style.backgroundPosition = 'center';
 }
 
+function setBackground(image) {
+  draft.background = { image, dim: draft.background?.dim ?? 0.3 };
+  renderBackground();
+  scheduleSave();
+}
+
 $('bg-pick').onclick = async () => {
   try {
     const image = await api.pickBackground();
-    if (!image) return;
-    draft.background = { image, dim: draft.background?.dim ?? 0.3 };
-    renderBackground();
-    scheduleSave();
+    if (image) setBackground(image);
+  } catch (e) {
+    $('save-status').textContent = '배경 이미지 실패: ' + cleanErr(e);
+  }
+};
+$('bg-paste').onclick = async () => {
+  try {
+    const image = await api.pasteBackground();
+    if (image) setBackground(image);
+    else $('save-status').textContent = '클립보드에 이미지가 없습니다. 이미지를 복사한 뒤 다시 눌러 주세요';
   } catch (e) {
     $('save-status').textContent = '배경 이미지 실패: ' + cleanErr(e);
   }
