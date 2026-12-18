@@ -98,6 +98,12 @@ const VK_NAMES: Record<string, number> = {
   '[': 0xdb, leftbracket: 0xdb, ']': 0xdd, rightbracket: 0xdd, '\\': 0xdc, backslash: 0xdc,
   ';': 0xba, semicolon: 0xba, "'": 0xde, quote: 0xde,
   ',': 0xbc, comma: 0xbc, '.': 0xbe, period: 0xbe, '/': 0xbf, slash: 0xbf, '`': 0xc0, grave: 0xc0,
+  // Number pad symbols ("+" itself can't be typed: it separates the keys of a combo).
+  numpadadd: 0x6b, numadd: 0x6b, numpadplus: 0x6b, numplus: 0x6b,
+  numpadsubtract: 0x6d, numsubtract: 0x6d, numpadminus: 0x6d, numminus: 0x6d,
+  numpadmultiply: 0x6a, nummultiply: 0x6a,
+  numpaddivide: 0x6f, numdivide: 0x6f,
+  numpaddecimal: 0x6e, numdecimal: 0x6e,
 };
 
 export function vkFor(name: string): number {

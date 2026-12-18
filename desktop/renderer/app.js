@@ -1439,6 +1439,8 @@ const CODE_NAMES = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';',
   Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', PrintScreen: 'printscreen',
+  NumpadAdd: 'numpadadd', NumpadSubtract: 'numpadsubtract', NumpadMultiply: 'numpadmultiply',
+  NumpadDivide: 'numpaddivide', NumpadDecimal: 'numpaddecimal',
 };
 /** Active recording: { input, button }. The combo is written to input and an 'input' event fired. */
 let recording = null;
