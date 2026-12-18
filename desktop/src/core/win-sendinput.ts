@@ -17,6 +17,11 @@ interface WinApi {
 let api: WinApi | null | undefined;
 
 const KEYEVENTF_EXTENDEDKEY = 0x0001;
+/**
+ * Number pad Enter has the same key code as Enter (0x0D) and differs only by the "extended"
+ * flag, so it gets a private code here that is sent as 0x0D + extended.
+ */
+const VK_NUMPAD_ENTER = 0x10d;
 const KEYEVENTF_KEYUP = 0x0002;
 const INPUT_KEYBOARD = 1;
 
@@ -59,18 +64,22 @@ function load(): WinApi | null {
     const size = koffi.sizeof(INPUT);
     api = {
       sendInput(events) {
-        const inputs = events.map(({ vk, up }) => ({
-          type: INPUT_KEYBOARD,
-          u: {
-            ki: {
-              wVk: vk,
-              wScan: MapVirtualKeyW(vk, 0) & 0xffff, // MAPVK_VK_TO_VSC: some apps read scan codes
-              dwFlags: (up ? KEYEVENTF_KEYUP : 0) | (EXTENDED.has(vk) ? KEYEVENTF_EXTENDEDKEY : 0),
-              time: 0,
-              dwExtraInfo: 0,
+        const inputs = events.map(({ vk: code, up }) => {
+          const vk = code & 0xff;
+          const extended = EXTENDED.has(code) || code === VK_NUMPAD_ENTER;
+          return {
+            type: INPUT_KEYBOARD,
+            u: {
+              ki: {
+                wVk: vk,
+                wScan: MapVirtualKeyW(vk, 0) & 0xffff, // MAPVK_VK_TO_VSC: some apps read scan codes
+                dwFlags: (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0),
+                time: 0,
+                dwExtraInfo: 0,
+              },
             },
-          },
-        }));
+          };
+        });
         return SendInput(inputs.length, inputs, size);
       },
     };
@@ -104,6 +113,7 @@ const VK_NAMES: Record<string, number> = {
   numpadmultiply: 0x6a, nummultiply: 0x6a,
   numpaddivide: 0x6f, numdivide: 0x6f,
   numpaddecimal: 0x6e, numdecimal: 0x6e,
+  numpadenter: VK_NUMPAD_ENTER, numenter: VK_NUMPAD_ENTER,
 };
 
 export function vkFor(name: string): number {

@@ -1278,6 +1278,7 @@ const NUMPAD_ICONS = {
   numpad0: '0️⃣', numpad1: '1️⃣', numpad2: '2️⃣', numpad3: '3️⃣', numpad4: '4️⃣',
   numpad5: '5️⃣', numpad6: '6️⃣', numpad7: '7️⃣', numpad8: '8️⃣', numpad9: '9️⃣',
   numpadadd: '➕', numpadsubtract: '➖', numpadmultiply: '✖️', numpaddivide: '➗', numpaddecimal: '•',
+  numpadenter: '⏎',
 };
 
 function normalizeCombo(keys) {
@@ -1285,7 +1286,7 @@ function normalizeCombo(keys) {
     ctrl: 'mod', control: 'mod', cmd: 'mod', command: 'mod', meta: 'win', super: 'win', option: 'alt', escape: 'esc', del: 'delete', return: 'enter',
     numadd: 'numpadadd', numpadplus: 'numpadadd', numplus: 'numpadadd',
     numsubtract: 'numpadsubtract', numpadminus: 'numpadsubtract', numminus: 'numpadsubtract',
-    nummultiply: 'numpadmultiply', numdivide: 'numpaddivide', numdecimal: 'numpaddecimal',
+    nummultiply: 'numpadmultiply', numdivide: 'numpaddivide', numdecimal: 'numpaddecimal', numenter: 'numpadenter',
   };
   const order = ['mod', 'win', 'alt', 'shift'];
   const parts = keys
@@ -1473,7 +1474,7 @@ const CODE_NAMES = {
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';',
   Quote: "'", Comma: ',', Period: '.', Slash: '/', Backquote: '`', PrintScreen: 'printscreen',
   NumpadAdd: 'numpadadd', NumpadSubtract: 'numpadsubtract', NumpadMultiply: 'numpadmultiply',
-  NumpadDivide: 'numpaddivide', NumpadDecimal: 'numpaddecimal',
+  NumpadDivide: 'numpaddivide', NumpadDecimal: 'numpaddecimal', NumpadEnter: 'numpadenter',
 };
 /** Active recording: { input, button }. The combo is written to input and an 'input' event fired. */
 let recording = null;
