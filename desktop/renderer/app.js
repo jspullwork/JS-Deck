@@ -1261,10 +1261,25 @@ const OPEN_EXT_ICONS = {
 const MEDIA_ICONS = { playpause: '⏯️', next: '⏭️', prev: '⏮️', stop: '⏹️', volup: '🔊', voldown: '🔉', mute: '🔇' };
 
 /** "Ctrl + Shift + S" / "control+shift+s" -> "mod+shift+s" (modifiers in a fixed order). */
+/** Number pad keys -> their icon (keycaps for digits, maths signs for the symbols). */
+const NUMPAD_ICONS = {
+  numpad0: '0️⃣', numpad1: '1️⃣', numpad2: '2️⃣', numpad3: '3️⃣', numpad4: '4️⃣',
+  numpad5: '5️⃣', numpad6: '6️⃣', numpad7: '7️⃣', numpad8: '8️⃣', numpad9: '9️⃣',
+  numpadadd: '➕', numpadsubtract: '➖', numpadmultiply: '✖️', numpaddivide: '➗', numpaddecimal: '•',
+};
+
 function normalizeCombo(keys) {
-  const alias = { ctrl: 'mod', control: 'mod', cmd: 'mod', command: 'mod', meta: 'win', super: 'win', option: 'alt', escape: 'esc', del: 'delete', return: 'enter' };
+  const alias = {
+    ctrl: 'mod', control: 'mod', cmd: 'mod', command: 'mod', meta: 'win', super: 'win', option: 'alt', escape: 'esc', del: 'delete', return: 'enter',
+    numadd: 'numpadadd', numpadplus: 'numpadadd', numplus: 'numpadadd',
+    numsubtract: 'numpadsubtract', numpadminus: 'numpadsubtract', numminus: 'numpadsubtract',
+    nummultiply: 'numpadmultiply', numdivide: 'numpaddivide', numdecimal: 'numpaddecimal',
+  };
   const order = ['mod', 'win', 'alt', 'shift'];
-  const parts = keys.map((x) => x.trim().toLowerCase()).map((x) => alias[x] ?? x);
+  const parts = keys
+    .map((x) => x.trim().toLowerCase())
+    .map((x) => alias[x] ?? x)
+    .map((x) => x.replace(/^num([0-9])$/, 'numpad$1'));
   const mods = order.filter((m) => parts.includes(m));
   const rest = parts.filter((p) => !order.includes(p));
   return [...mods, ...rest].join('+');
@@ -1286,7 +1301,13 @@ function openIcon(target) {
 /** The emoji that fits an action, or '' when there is none (nothing to do, live keys). */
 function defaultIconFor(a) {
   switch (a?.type) {
-    case 'hotkey': return a.keys?.length ? HOTKEY_ICONS[normalizeCombo(a.keys)] ?? '⌨️' : '⌨️';
+    case 'hotkey': {
+      if (!a.keys?.length) return '⌨️';
+      const combo = normalizeCombo(a.keys);
+      // A number pad key (also with modifiers, e.g. ctrl+numpadadd) shows that key.
+      const main = combo.split('+').pop();
+      return HOTKEY_ICONS[combo] ?? NUMPAD_ICONS[main] ?? '⌨️';
+    }
     case 'text': return '💬';
     case 'open': return openIcon(a.target) || '🚀';
     case 'media': return MEDIA_ICONS[a.command] ?? '🎵';
@@ -1785,6 +1806,7 @@ const ICON_SETS = {
   '작업': '📋 📥 📤 ✂️ 📝 ✏️ 🔍 💾 🗂️ 📁 📂 🗑️ ↩️ ↪️ 🔄 ✅ ❌ ⚠️',
   '앱·시스템': '🌐 💻 ⌨️ 🖱️ 🧮 📅 ⏰ ⏱️ 🔒 🔓 ⚙️ 🛠️ 🔋 💡 🌙 ☀️ 🔔 🔕',
   '이동': '⬅️ ➡️ ⬆️ ⬇️ 🏠 🔙 🔜 ⏫ ⏬ 🔀 🔁 📌',
+  '숫자·기호': '0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ ➕ ➖ ✖️ ➗ • 🟰',
   '기타': '⭐ ❤️ 🔥 🚀 🎮 🎯 🎉 😀 😂 🤔 👋 ☕ 🍕 💰 📈 🐛',
 };
 

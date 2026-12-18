@@ -212,6 +212,10 @@ app.whenReady().then(async () => {
     check('Ctrl+V로 바꾸면 따라 바뀜', await icon(), '📥');
     await field('f-hotkey', 'Win + Shift + S');
     check('Win+Shift+S', await icon(), '📸');
+    for (const [combo, want] of [['numpadadd', '➕'], ['numpad7', '7️⃣'], ['ctrl+numpadsubtract', '➖'], ['num0', '0️⃣'], ['numpaddecimal', '•']]) {
+      await field('f-hotkey', combo);
+      check(`숫자패드 ${combo}`, await icon(), want);
+    }
     await field('f-hotkey', 'ctrl+alt+k');
     check('모르는 조합', await icon(), '⌨️');
     await field('f-icon', '⭐'); await field('f-hotkey', 'ctrl+c');
