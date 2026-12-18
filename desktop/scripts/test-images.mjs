@@ -24,7 +24,7 @@ app.config.update((c) => {
     id: 'p', name: 'p', rows: 2, cols: 2, homePageId: 'a', pageOrder: ['a', 'b'],
     pages: {
       a: { id: 'a', name: 'A', keys: { 0: { image: pic(1), action: { type: 'none' } }, 1: { image: pic(2), action: { type: 'none' } } } },
-      b: { id: 'b', name: 'B', keys: { 0: { image: pic(3), action: { type: 'none' } }, 1: { image: pic(1), action: { type: 'none' } } } },
+      b: { id: 'b', name: 'B', rows: 1, cols: 3, keys: { 0: { image: pic(3), action: { type: 'none' } }, 1: { image: pic(1), action: { type: 'none' } } } },
     },
     background: { image: 'data:image/jpeg;base64,' + Buffer.alloc(60_000, 9).toString('base64'), dim: 0.4 },
   };
@@ -65,6 +65,7 @@ const after = c.log.slice(before);
 assert(after.every((x) => x.m.type !== 'images'), 'switching pages sends no pictures');
 const layoutB = after.find((x) => x.m.type === 'layout');
 assert(layoutB.m.pageId === 'b' && layoutB.bytes < 2000, `page B layout is small too (${layoutB.bytes} bytes)`);
+assert(layoutA.m.rows === 2 && layoutA.m.cols === 2 && layoutB.m.rows === 1 && layoutB.m.cols === 3, `each page is sent with its own grid (A ${layoutA.m.rows}x${layoutA.m.cols}, B ${layoutB.m.rows}x${layoutB.m.cols})`);
 assert(layoutB.m.keys[1].imageId === layoutA.m.keys[0].imageId, 'the same picture on two pages shares one id');
 const token = c.log.find((x) => x.m.type === 'paired')?.m.token;
 c.ws.close();

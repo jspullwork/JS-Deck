@@ -33,7 +33,7 @@ function applyState(s) {
     draft = structuredClone(s.profile);
     resetHistory(); // a profile replaced from outside (first load, import) starts a new history
     if (!pageId || !draft.pages[pageId]) pageId = draft.homePageId;
-    if (selected !== null && selected >= draft.rows * draft.cols) selected = null;
+    if (selected !== null && selected >= cellCount()) selected = null;
     renderAll();
   }
   renderSidebar();
@@ -127,7 +127,7 @@ function restoreSnapshot(snap, label) {
     const changed = Object.keys(draft.pages).find((id) => !sameDeep(before.pages[id], draft.pages[id]));
     if (changed) pageId = changed;
   }
-  if (selected !== null && selected >= draft.rows * draft.cols) selected = null;
+  if (selected !== null && selected >= cellCount()) selected = null;
   multi.clear();
   renderAll();
   renderHistoryButtons();
@@ -394,8 +394,8 @@ function renderToolbar() {
   // Arrows wrap around, so they only switch off inside a folder or with a single page.
   $('page-left').disabled = $('page-right').disabled = pos < 0 || order.length < 2;
   $('page-delete').disabled = pageId === draft.homePageId;
-  $('rows').value = draft.rows;
-  $('cols').value = draft.cols;
+  $('rows').value = pageSize().rows;
+  $('cols').value = pageSize().cols;
 }
 
 /** Sample values for the editor preview of live keys (the phone shows the real ones). */
@@ -529,18 +529,19 @@ function toggleInSelection(i) {
 
 function renderGrid() {
   const grid = $('grid');
-  for (const i of multi) if (i >= draft.rows * draft.cols) multi.delete(i);
+  const { rows, cols } = pageSize();
+  for (const i of multi) if (i >= rows * cols) multi.delete(i);
   if (multi.size === 1) multi.clear();
   // Fit keys to the available area: grid padding 2*18, gaps 12, wrap padding 2*24.
   const wrap = document.querySelector('.deck-wrap');
-  const byW = (wrap.clientWidth - 48 - 36 - 12 * (draft.cols - 1)) / draft.cols;
-  const byH = (wrap.clientHeight - 48 - 36 - 60 - 12 * (draft.rows - 1)) / draft.rows;
+  const byW = (wrap.clientWidth - 48 - 36 - 12 * (cols - 1)) / cols;
+  const byH = (wrap.clientHeight - 48 - 36 - 60 - 12 * (rows - 1)) / rows;
   const size = Math.max(48, Math.min(96, Math.floor(Math.min(byW, byH))));
   grid.style.setProperty('--key', `${size}px`);
-  grid.style.gridTemplateColumns = `repeat(${draft.cols}, var(--key))`;
+  grid.style.gridTemplateColumns = `repeat(${cols}, var(--key))`;
   grid.replaceChildren();
   const page = draft.pages[pageId];
-  for (let i = 0; i < draft.rows * draft.cols; i++) {
+  for (let i = 0; i < rows * cols; i++) {
     const el = keyElement(page.keys[i], i);
     if (i === selected || multi.has(i)) el.classList.add('selected');
     el.onclick = (e) => {
@@ -714,6 +715,7 @@ function addFolder(name) {
   draft.pages[id] = {
     id,
     name,
+    ...pageSize(), // a new folder starts with the size of the page it was made from
     keys: { 0: { title: 'Back', icon: '⬅️', color: '#555c66', textColor: '#ffffff', action: { type: 'back' } } },
   };
   return id;
@@ -722,7 +724,7 @@ function addFolder(name) {
 /** Creates a top-level page at the end of the page order. */
 function addTopPage(name) {
   const id = newPageId(name);
-  draft.pages[id] = { id, name, keys: {} };
+  draft.pages[id] = { id, name, ...pageSize(), keys: {} }; // same size as the page on screen
   draft.pageOrder = [...pageOrder(), id];
   return id;
 }
@@ -894,9 +896,11 @@ $('page-delete').onclick = () => {
 function onGridSize() {
   const rows = Math.min(8, Math.max(1, Number($('rows').value) || 1));
   const cols = Math.min(8, Math.max(1, Number($('cols').value) || 1));
-  if (rows === draft.rows && cols === draft.cols) return;
-  const oldCols = draft.cols;
-  for (const p of Object.values(draft.pages)) {
+  const old = pageSize();
+  if (rows === old.rows && cols === old.cols) return;
+  const oldCols = old.cols;
+  // Only the page on screen changes: every page / folder has its own grid.
+  for (const p of [draft.pages[pageId]]) {
     const byPos = {}; // "row,col" -> key
     for (const [i, k] of Object.entries(p.keys)) byPos[`${Math.floor(Number(i) / oldCols)},${Number(i) % oldCols}`] = k;
     for (const [pos, k] of Object.entries(p.hidden ?? {})) {
@@ -919,11 +923,19 @@ function onGridSize() {
     selected = r < rows && c < cols ? r * cols + c : null;
   }
   multi.clear();
-  draft.rows = rows;
-  draft.cols = cols;
+  draft.pages[pageId].rows = rows;
+  draft.pages[pageId].cols = cols;
   renderAll();
   scheduleSave();
 }
+
+/** The grid of a page (default: the one on screen): its own size, or the profile's. */
+function pageSize(id = pageId) {
+  const p = draft.pages[id];
+  return { rows: p?.rows ?? draft.rows, cols: p?.cols ?? draft.cols };
+}
+
+const cellCount = (id = pageId) => pageSize(id).rows * pageSize(id).cols;
 $('rows').onchange = onGridSize;
 $('cols').onchange = onGridSize;
 
@@ -947,8 +959,8 @@ function renderEditor() {
   ColorPicker.close();
   if (selected === null) return;
   const k = currentKey() ?? DEFAULT_KEY();
-  const row = Math.floor(selected / draft.cols) + 1;
-  const col = (selected % draft.cols) + 1;
+  const row = Math.floor(selected / pageSize().cols) + 1;
+  const col = (selected % pageSize().cols) + 1;
   form.classList.toggle('multi', isMulti());
   $('editor-title').textContent = isMulti() ? `${multi.size}개 키 선택됨` : `키 (${row}행 ${col}열)`;
   $('f-title').value = k.title ?? '';

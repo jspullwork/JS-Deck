@@ -121,6 +121,14 @@ export interface Page {
    * phones) so they come back in the same place when the grid grows again.
    */
   hidden?: Record<string, KeyConfig>;
+  /** This page's own button grid. Missing: the profile's rows / cols. */
+  rows?: number;
+  cols?: number;
+}
+
+/** The button grid of a page: its own size, or the profile's. */
+export function pageGrid(profile: Pick<Profile, 'rows' | 'cols'>, page: Pick<Page, 'rows' | 'cols'> | undefined): { rows: number; cols: number } {
+  return { rows: page?.rows ?? profile.rows, cols: page?.cols ?? profile.cols };
 }
 
 export interface Profile {

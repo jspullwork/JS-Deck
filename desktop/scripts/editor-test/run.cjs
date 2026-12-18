@@ -251,13 +251,13 @@ app.whenReady().then(async () => {
   console.log('행·열 바꾸기');
   {
     await open(defaultProfile());
-    const all = () => js(`Array.from({ length: draft.rows * draft.cols }, (_, i) => draft.pages.home.keys[i]?.title ?? '')`);
+    const all = () => js(`Array.from({ length: cellCount() }, (_, i) => draft.pages.home.keys[i]?.title ?? '')`);
     const original = await all(); // 3 x 5
     const setGrid = async (rows, cols) => {
       await js(`$('rows').value = ${rows}; $('cols').value = ${cols}; $('rows').dispatchEvent(new Event('change'));`);
       await sleep(100);
     };
-    const at = (r, c) => js(`draft.pages.home.keys[${r} * draft.cols + ${c}]?.title ?? ''`);
+    const at = (r, c) => js(`draft.pages.home.keys[${r} * pageSize().cols + ${c}]?.title ?? ''`);
     await setGrid(3, 4);
     check('열을 줄여도 키가 제 행·열에 그대로 (2행 1열)', await at(1, 0), original[5]);
     check('  3행 4열', await at(2, 3), original[13]);
@@ -273,10 +273,21 @@ app.whenReady().then(async () => {
     check('  숨긴 키 목록 비워짐', await js(`draft.pages.home.hidden === undefined`), true);
     await setGrid(2, 3);
     await key('z');
-    check('줄인 것을 되돌리기(Ctrl+Z)', [await js('draft.rows'), await js('draft.cols'), JSON.stringify(await all())], [3, 5, JSON.stringify(original)]);
+    check('줄인 것을 되돌리기(Ctrl+Z)', [await js('pageSize().rows'), await js('pageSize().cols'), JSON.stringify(await all())], [3, 5, JSON.stringify(original)]);
     await setGrid(2, 2);
     await sleep(450);
     check('PC에 저장된 프로필에도 숨긴 키가 남음', Object.keys(saved.pages.home.hidden ?? {}).length > 0, true);
+    // every page has its own grid
+    await js(`showPage('page2')`);
+    await sleep(100);
+    const page2Before = await js(`JSON.stringify(pageSize('page2'))`);
+    check('다른 페이지는 홈의 크기를 따라가지 않음', page2Before !== JSON.stringify({ rows: 2, cols: 2 }), true);
+    await setGrid(2, 6);
+    check('2페이지만 2 x 6', [await js(`JSON.stringify(pageSize('page2'))`), await js(`JSON.stringify(pageSize('home'))`)], [JSON.stringify({ rows: 2, cols: 6 }), JSON.stringify({ rows: 2, cols: 2 })]);
+    check('  편집기 격자도 2 x 6', await js(`document.querySelectorAll('#grid .key').length`), 12);
+    await js(`showPage('home')`);
+    await sleep(100);
+    check('  홈으로 돌아가면 홈 크기(2 x 2)', [await js(`$('rows').value`), await js(`$('cols').value`), await js(`document.querySelectorAll('#grid .key').length`)], ['2', '2', 4]);
   }
 
   console.log(failures ? `\n실패 ${failures}개` : '\n편집기 테스트 모두 통과');

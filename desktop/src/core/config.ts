@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_PORT, KeyAction, PairedDevice, Profile } from './protocol';
+import { DEFAULT_PORT, KeyAction, PairedDevice, Profile, pageGrid } from './protocol';
 
 /** Top-level pages in order; always starts with the home page and only lists existing pages. */
 export function pageOrderOf(p: Profile): string[] {
@@ -132,6 +132,11 @@ export function validateProfile(p: Profile): void {
   if (!p.pages || !p.pages[p.homePageId]) throw new Error('homePageId must reference an existing page');
   for (const [id, page] of Object.entries(p.pages)) {
     if (page.id !== id) throw new Error(`page id mismatch: ${id}`);
+    for (const dim of ['rows', 'cols'] as const) {
+      const v = page[dim];
+      if (v !== undefined && (!Number.isInteger(v) || v < 1 || v > 8)) throw new Error(`page ${page.id}: ${dim} must be 1..8`);
+    }
+    const size = pageGrid(p, page);
     if (page.hidden !== undefined) {
       if (!page.hidden || typeof page.hidden !== 'object') throw new Error(`page ${page.id}: hidden must be an object`);
       for (const [pos, key] of Object.entries(page.hidden)) {
@@ -144,7 +149,7 @@ export function validateProfile(p: Profile): void {
       const n = Number(idx);
       const where = `key ${page.id}/${idx}`;
       // (message starts with "key <page>/<index>" so repairProfile can drop just this key)
-      if (!Number.isInteger(n) || n < 0 || n >= p.rows * p.cols) throw new Error(`${where}: index out of range`);
+      if (!Number.isInteger(n) || n < 0 || n >= size.rows * size.cols) throw new Error(`${where}: index out of range`);
       validateAction(key.action, where);
       if (key.longAction) validateAction(key.longAction, `${where} long press`);
       if (key.toggle) validateAction(key.toggle.action, `${where} toggle`);

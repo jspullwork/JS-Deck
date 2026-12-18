@@ -14,6 +14,7 @@ import {
   Page,
   ServerMessage,
   WireKey,
+  pageGrid,
 } from './protocol';
 
 const HELLO_TIMEOUT_MS = 5_000;
@@ -253,9 +254,10 @@ export class DeckServer extends EventEmitter {
     const page: Page | undefined = profile.pages[s.pageId];
     if (!page) return;
     const needed: Record<string, string> = {};
+    const size = pageGrid(profile, page);
     const keys: WireKey[] = Object.entries(page.keys)
       .map(([i, k]) => this.forSession(s, this.wireKey(page.id, Number(i), k), needed))
-      .filter((k) => k.index < profile.rows * profile.cols)
+      .filter((k) => k.index < size.rows * size.cols)
       .sort((a, b) => a.index - b.index);
     let background: { image?: string; imageId?: string; dim: number } | undefined;
     if (profile.background?.image) {
@@ -280,8 +282,8 @@ export class DeckServer extends EventEmitter {
       type: 'layout',
       pageId: page.id,
       pageName: page.name,
-      rows: profile.rows,
-      cols: profile.cols,
+      rows: size.rows,
+      cols: size.cols,
       canGoBack: s.pageStack.length > 1,
       ...(pageIndex >= 0 ? { pageIndex, pageCount: order.length } : {}),
       keys,
@@ -379,7 +381,8 @@ export class DeckServer extends EventEmitter {
       for (const [i, k] of Object.entries(page.keys)) {
         if (!k.live) continue;
         const index = Number(i);
-        if (index >= profile.rows * profile.cols) continue;
+        const size = pageGrid(profile, page);
+        if (index >= size.rows * size.cols) continue;
         const needed: Record<string, string> = {};
         const w = this.forSession(s, this.wireKey(page.id, index, k), needed);
         if (Object.keys(needed).length) s.send({ type: 'images', images: needed });
